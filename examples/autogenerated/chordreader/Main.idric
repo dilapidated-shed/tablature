@@ -232,6 +232,20 @@ display_key_round_trip =
       map print_key reopened.display_key ≟ Just "D major" &&
       reader_text (update_reader clear_display_key reopened) ≟ render_chromatic 0 chart
 
+grouped_display_key : Bool
+grouped_display_key =
+  let chart = "(Gbm7)  G(b)m7  ((G(♭)m7(♭9)/D♭))  Gbm7/C#\r\n"
+      expected = "(F♯m7)  F(♯)m7  ((F(♯)m7(♭9)/D♭))  F♯m7/C#\r\n"
+      key = Written_key (Written_note d_note 0) major_key
+      imported = update_reader (import_song "grouped" "Grouped roots" chart) initial_reader
+      chosen = update_reader (choose_display_key key) imported
+      pitches = map (\located ⇒ ((sounding_pitch located.chord.root).semitone,
+                    map (\bass ⇒ (sounding_pitch bass).semitone) located.chord.bass))
+                    (recognise_chart (reader_text chosen))
+  in application_request ("b" ++ encode_library chosen) ≟ ("1" ++ expected) &&
+     pitches ≟ [(6, Nothing), (6, Nothing), (6, Just 1), (6, Just 1)] &&
+     map source (selected_document chosen) ≟ Just chart
+
 ||| Raw persisted fields for decoder controls; no chart or GUI behavior is mocked.
 stored_reader_record : Text → Text → Text → Text → Text
 stored_reader_record screen shift capo position = "ChordReader/Idric/1\nR" ++
@@ -314,6 +328,7 @@ tests =
   , ("key spelling leaves ordinary lyric line unmodified", render_key_spelling
       (Written_key (Written_note d_note 0) major_key)
       "It's Gbm7 in the lyrics\nGbm7\n" ≟ "It's Gbm7 in the lyrics\nF♯m7\n")
+  , ("grouped roots retain pitch, slash bass and source under key spelling", grouped_display_key)
   , ("display key survives restart without source mutation", display_key_round_trip)
   , ("E minor signature differs", map print_note
       (key_signature_notes (Written_key (Written_note e_note 0) minor_key)) ≟
