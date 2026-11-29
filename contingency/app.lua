@@ -126,6 +126,7 @@ local function new(platform)
   local raw=platform.read("library.txt")
   -- A decoded external or startup snapshot is checked once before short-circuiting.
   local raw_checked=false
+  local checked_transition=nil
   local locked,notice=false,""
   if raw then
     local passed,loaded=pcall(decode,raw)
@@ -200,7 +201,9 @@ local function new(platform)
       field(first or "")..field(second or "")..field(third or "")))
     assert(reply:sub(1,1) == "0" or reply:sub(1,1) == "1","Invalid checked reader reply")
     if reply:sub(1,1) == "0" then notice=reply:sub(2); return false end
-    state=decode(reply:sub(2))
+    local encoded=reply:sub(2)
+    state=decode(encoded)
+    checked_transition=encoded
     local session=assert(state.session,"Checked reader omitted its session")
     selected=session.id ~= "" and session.id or nil
     shift,capo,scroll=session.shift,session.capo,session.scroll
@@ -211,7 +214,9 @@ local function new(platform)
     capture_session()
     local encoded=encode(state)
     if raw_checked and encoded == raw then return true end
-    if platform.application_request then
+    -- A successful checked transition already validated and encoded its output.
+    -- A Lua-side change to any persisted field still requires validation.
+    if platform.application_request and encoded ~= checked_transition then
       local checked=assert(platform.application_request("v"..encoded))
       if checked:sub(1,1) ~= "1" then notice=checked:sub(2); return false end
       encoded=checked:sub(2)
@@ -311,8 +316,8 @@ local function new(platform)
           " (original source retained)"
       end
       add(actions,"scroll",scrolling and "Pause" or "Auto scroll"); add(actions,"slower","Slower"); add(actions,"faster","Faster")
-      model.fixed_actions=#actions
       add(actions,"down","− semitone"); add(actions,"up","+ semitone"); add(actions,"edit","Edit")
+      model.fixed_actions=#actions
       add(actions,"written-key","Transpose by key")
       add(actions,"display-key","Prefer key spellings")
       if state.display_key then add(actions,"clear-display-key","Original spellings") end
@@ -336,7 +341,12 @@ local function new(platform)
         local body
         if platform.application_request then
           capture_session()
-          local reply=assert(platform.application_request("b"..encode(state)))
+          -- The checked renderer only reads the selected chart and its reader
+          -- state. Leave other chart sources and setlists out of this request.
+          local render_state={songs={song},setlists={},size=state.size,speed=state.speed,
+            instrument=state.instrument,session=state.session,key_interval=key_interval,
+            display_key=state.display_key}
+          local reply=assert(platform.application_request("b"..encode(render_state)))
           assert(reply:sub(1,1) == "1",reply:sub(2))
           body=reply:sub(2)
         else
@@ -597,6 +607,7 @@ local function new(platform)
           state.display_key=loaded.display_key
           raw=latest
           raw_checked=false
+          checked_transition=nil
           if selected and not selected_song() then selected=nil; mode="library"; scrolling=false end
         else locked=true; notice="Stored library changed to an unreadable format; its bytes were preserved"; present(); return end
       end

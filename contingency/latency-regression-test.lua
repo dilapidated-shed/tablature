@@ -8,7 +8,8 @@ local application=require("app")
 local source=("Am  C♯7\r\nOriginal text and whitespace remain here.\n"):rep(120)
 local initial=application.encode({size=20,speed=24,instrument="Guitar",songs={
   {id="1",title="Synthetic long chart",source=source},
-  {id="2",title="Second chart",source="Am\r\nSecond source\n"}},setlists={},
+  {id="2",title="Second chart",source="Am\r\nSecond source\n"}},
+  setlists={{name="Both",ids={"1","2","1"}}},
   session={id="1",screen="reading_song",shift=0,capo=0,scroll=0}})
 local files={["library.txt"]=initial}
 local calls={b=0,c=0,v=0,u=0,n=0,k=0,write=0,present=0}
@@ -35,10 +36,9 @@ local function checked(command)
   if op == "b" then
     if reject_render then return "0Simulated render refusal" end
     local state=application.decode(command:sub(2))
-    local song
-    for _,candidate in ipairs(state.songs) do
-      if candidate.id == state.session.id then song=candidate end
-    end
+    local song=assert(state.songs[1])
+    assert(#state.songs == 1 and #state.setlists == 0 and song.id == state.session.id,
+      "Render request must carry only the selected chart")
     local interval=state.key_interval
     return "1"..assert(song).source.." [shift="..state.session.shift..
       ";capo="..state.session.capo..";interval="..
@@ -101,12 +101,14 @@ for _=1,100 do app.event("scroll","","") end
 assert(calls.v == 1 and calls.write == 0,"Read-only toggles must not validate/write")
 assert(calls.b == 1 and calls.c == 1,"Scroll toggles must reuse checked chart/spans")
 app.event("faster","","")
-assert(calls.v == 2 and calls.write == 1,"Speed must durably persist exactly once")
+assert(calls.v == 1 and calls.write == 1,"A checked speed change must persist without revalidation")
 assert(calls.b == 1 and calls.c == 1,"Speed does not alter chart rendering")
 app.event("up","","")
-assert(calls.v == 3 and calls.write == 2)
+assert(calls.v == 1 and calls.write == 2,"A checked semitone change must persist without revalidation")
 assert(calls.b == 2 and calls.c == 2 and model.body:find("shift=1",1,true),"Shift must invalidate the checked chart")
 assert(application.decode(files["library.txt"]).songs[1].source == source,"Original bytes changed")
+assert(table.concat(application.decode(files["library.txt"]).setlists[1].ids,",") == "1,2,1",
+  "Render projection changed the saved setlist")
 failed=true
 local previous=files["library.txt"]
 app.event("down","","")
@@ -161,9 +163,11 @@ assert(position == 41 and calls.b == renders,"Cached chart lost the viewport")
 
 -- A validation refusal may not install a durable snapshot or suppress a retry.
 local durable=files["library.txt"]
+position=position+7
 reject_validation=true
-app.event("up","","")
-assert(files["library.txt"] == durable and model.notice:find("refusal",1,true))
+app.event("scroll","","")
+assert(files["library.txt"] == durable and model.notice:find("refusal",1,true),
+  "A viewport change must be validated even after a checked transition")
 reject_validation=false
 local validations=calls.v
 app.stop()

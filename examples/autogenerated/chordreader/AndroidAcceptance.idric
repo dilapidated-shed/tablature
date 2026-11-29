@@ -59,20 +59,25 @@ attribute : Text → Text → Maybe Text
 attribute name node = map (\characters ⇒ pack (takeWhile (/= '"') characters))
   (after (unpack (name ++ "=\"")) (unpack node))
 
-coordinates : Text → Maybe (Integer, Integer)
-coordinates bounds =
+rectangle : Text → Maybe (Integer, Integer, Integer, Integer)
+rectangle bounds =
   let groups : List Text = filter (\part ⇒ length (unpack part) > 0)
         (forget (Data.Text.split (\character ⇒ character < '0' || character > '9') bounds))
   in case the (Maybe (List Integer)) (traverse (parsePositive {a=Integer}) groups) of
     Just [left, top, right, bottom] ⇒
-      if right > left && bottom > top then Just ((left + right) `div` 2, (top + bottom) `div` 2) else Nothing
+      if right > left && bottom > top then Just (left, top, right, bottom) else Nothing
     _ ⇒ Nothing
+
+matching_rectangle : Text → Text → Text → Maybe (Integer, Integer, Integer, Integer)
+matching_rectangle field value xml = do
+  node ← find (\node ⇒ attribute field node ≟ Just value) (forget (Data.Text.split (== '<') xml))
+  bounds ← attribute "bounds" node
+  rectangle bounds
 
 matching_position : Text → Text → Text → Maybe (Integer, Integer)
 matching_position field value xml = do
-  node ← find (\node ⇒ attribute field node ≟ Just value) (forget (Data.Text.split (== '<') xml))
-  bounds ← attribute "bounds" node
-  coordinates bounds
+  (left, top, right, bottom) ← matching_rectangle field value xml
+  pure ((left + right) `div` 2, (top + bottom) `div` 2)
 
 button_position : Text → Text → Maybe (Integer, Integer)
 button_position = matching_position "content-desc"
@@ -187,6 +192,37 @@ import_text target name source = do
 
 find_song : Text → ReaderState → Maybe Song
 find_song title library = find (\song ⇒ song.document.title ≟ title) library.songs
+
+exercise_fixed_semitones : Target → IO ()
+exercise_fixed_semitones target = do
+  before ← stored target
+  original_view ← ui target
+  case (matching_rectangle "class" "android.widget.ScrollView" original_view,
+        button_position "up" original_view, button_position "down" original_view) of
+    (Just (left, top, right, bottom), Just (up_x, up_y), Just (down_x, down_y)) ⇒ do
+      let x = (left + right) `div` 2
+      let quarter = (bottom - top) `div` 4
+      ignore (remote target ["input", "swipe", show x, show (bottom - quarter),
+        show x, show (top + quarter), "500"])
+      scrolled_view ← ui target
+      require "Both semitone controls stay above the chart at their original coordinates after a swipe"
+        (up_y < top && down_y < top &&
+         button_position "up" scrolled_view ≟ Just (up_x, up_y) &&
+         button_position "down" scrolled_view ≟ Just (down_x, down_y))
+      click target "up"
+      raised_view ← ui target
+      raised ← stored target
+      require "The fixed raise control transposes from a substantially scrolled position"
+        (raised.transpose_semitones ≟ before.transpose_semitones + 1 &&
+         raised.scroll_position > before.scroll_position + cast quarter &&
+         button_position "down" raised_view ≟ Just (down_x, down_y))
+      click target "down"
+      ignore (ui target)
+      restored ← stored target
+      require "The fixed lower control restores the key and keeps the scrolled chart position"
+        (restored.transpose_semitones ≟ before.transpose_semitones &&
+         restored.scroll_position ≟ raised.scroll_position)
+    _ ⇒ fail_check "Reader viewport and both semitone controls must be visible before scrolling"
 
 ||| Check the *installed* Android screen, current checked state, and fresh app
 ||| epoch. The original song bytes must never be rewritten by a display option.
@@ -655,6 +691,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     (isInfixOf "IB search is unavailable" denied_search &&
      isInfixOf "package=\"org.isomorphisms.chordreader.dev\"" denied_search)
   exercise_key_spelling_view target nonce
+  click target "library"
+  click target ("open:" ++ first.identifier)
+  exercise_fixed_semitones target
   application_pid ← remote target ["pidof", package_name]
   application_log ← remote target ["logcat", "-d", "--pid", trim application_pid, "-s", "ChordReader:I"]
   require "Actual installed process uses checked parsing, chart spans, rendering and reader state"
@@ -664,7 +703,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   apk_digest ← command ["sha256sum", apk]
   receipt ← writeFile "build/exec/android-emulator.receipt.tsv"
     ("runtime\tmanaged Idric music/chart/reader with Lua presentation and native JNI\nphysical_device\tNOT_VERIFIED\nserial\t" ++ target.serial ++
-     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
+     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
   case receipt of
     Left problem ⇒ fail_check "Could not retain the Android acceptance receipt"
     Right () ⇒ putStrLn "PASS\tAndroid application acceptance; emulator evidence only"

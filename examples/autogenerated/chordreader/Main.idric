@@ -305,6 +305,9 @@ tests =
   , ("chromatic slash chord keeps written major third", render_chromatic 1 "A/C♯" ≟ "B♭/D")
   , ("explicit enharmonic slash distinctions survive chromatic shift",
        render_chromatic 1 "A/D♭" ≟ "A♯/D")
+  , ("repeated slash chords keep written distinctions and lyric bytes",
+       render_chromatic 1 "A/C♯  A/D♭  A/C#  A/D♭\r\n[A/C#] lyric[A/D♭]" ≟
+         "B♭/D  A♯/D  B♭/D  A♯/D\r\n[B♭/D] lyric[A♯/D]")
   , ("octave semitone step preserves chosen source spelling",
        render_chromatic 12 "A♭  F♯♯m" ≟ "A♭  F♯♯m")
   , ("actual managed reader uses bounded semitone spelling", chromatic_buttons)
