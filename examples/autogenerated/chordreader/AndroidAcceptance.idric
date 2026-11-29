@@ -193,17 +193,25 @@ import_text target name source = do
 find_song : Text → ReaderState → Maybe Song
 find_song title library = find (\song ⇒ song.document.title ≟ title) library.songs
 
+swipe_chart : Target → (Integer, Integer, Integer, Integer) → Bool → IO ()
+swipe_chart target (left, top, right, bottom) toward_end = do
+  let x = (left + right) `div` 2
+  let quarter = (bottom - top) `div` 4
+  let upper = top + quarter
+  let lower = bottom - quarter
+  let start : Integer = if toward_end then lower else upper
+  let finish : Integer = if toward_end then upper else lower
+  ignore (remote target ["input", "swipe", show x, show start, show x, show finish, "500"])
+
 exercise_fixed_semitones : Target → IO ()
 exercise_fixed_semitones target = do
   before ← stored target
   original_view ← ui target
   case (matching_rectangle "class" "android.widget.ScrollView" original_view,
         button_position "up" original_view, button_position "down" original_view) of
-    (Just (left, top, right, bottom), Just (up_x, up_y), Just (down_x, down_y)) ⇒ do
-      let x = (left + right) `div` 2
+    (Just bounds@(_, top, _, bottom), Just (up_x, up_y), Just (down_x, down_y)) ⇒ do
       let quarter = (bottom - top) `div` 4
-      ignore (remote target ["input", "swipe", show x, show (bottom - quarter),
-        show x, show (top + quarter), "500"])
+      swipe_chart target bounds True
       scrolled_view ← ui target
       require "Both semitone controls stay above the chart at their original coordinates after a swipe"
         (up_y < top && down_y < top &&
@@ -551,6 +559,10 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Declared key and original chart survive process death"
     (key_reopened.transpose_semitones ≟ 2 && isJust key_reopened.declared_key_change &&
      maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title key_reopened))
+  control_view ← ui target
+  case matching_rectangle "class" "android.widget.ScrollView" control_view of
+    Just bounds ⇒ swipe_chart target bounds False
+    Nothing ⇒ fail_check "Cannot scroll back to the capo controls"
   click target "capo-up"
   capo_view ← ui target
   require "Actual capo control composes the written key interval" (isInfixOf "D7♭9" capo_view &&
