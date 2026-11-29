@@ -122,7 +122,7 @@ ANDROID_SERIAL ?= emulator-5554
 ACCEPTANCE_NONCE ?= local
 BASELINE_APK ?= $(ROOT)/build/baseline/android/chordreader-x86_64.apk
 ACCEPTANCE_RUN_DIR := $(ROOT)/build/acceptance-run/$(ACCEPTANCE_NONCE)
-emulator-check:
+emulator-check: build/exec/lua-host
 	mkdir -p build/acceptance-run
 	mkdir "$(ACCEPTANCE_RUN_DIR)"
 	cp build/exec/android-acceptance "$(ACCEPTANCE_RUN_DIR)/"
@@ -134,6 +134,9 @@ emulator-check:
 	rm -f build/exec/chordreader-*.png
 	"$(ACCEPTANCE_RUN_DIR)/android-acceptance" "$(ADB)" "$(ANDROID_SERIAL)" "$(ACCEPTANCE_RUN_DIR)/candidate.apk" "$(ACCEPTANCE_RUN_DIR)/chordreader-pitch.dex" "$(ACCEPTANCE_RUN_DIR)/chordreader-mutant.dex" "$(ACCEPTANCE_RUN_DIR)/chordreader-runner.dex" "$(ACCEPTANCE_NONCE)" "$(ACCEPTANCE_RUN_DIR)/baseline.apk"
 	cp build/exec/android-emulator.receipt.tsv "$(ACCEPTANCE_RUN_DIR)/"
+	cp build/exec/android-interaction-latency.log build/exec/android-semitone-window.log build/exec/android-restored.log "$(ACCEPTANCE_RUN_DIR)/"
+	./build/exec/lua-host ci/semitone-latency.lua "$(ACCEPTANCE_RUN_DIR)/android-semitone-window.log" > "$(ACCEPTANCE_RUN_DIR)/semitone-latency.tmp"
+	mv "$(ACCEPTANCE_RUN_DIR)/semitone-latency.tmp" "$(ACCEPTANCE_RUN_DIR)/semitone-latency.tsv"
 	cp build/exec/chordreader-*.png "$(ACCEPTANCE_RUN_DIR)/"
 	$(ANDROID_GREASE) "$(CHARCOAL_ACCEPTANCE)/charcoal/self-test.grease" "$(ANDROID_GREASE)" "$(shell command -v ffmpeg)" "$(ACCEPTANCE_RUN_DIR)/charcoal-self-test"
 	$(foreach screen,reader transposed-fingering guitar ukulele custom,$(ANDROID_GREASE) "$(CHARCOAL_ACCEPTANCE)/charcoal/check-frame.grease" "$(shell command -v ffmpeg)" "$(ACCEPTANCE_RUN_DIR)/chordreader-$(screen).png" "$(ACCEPTANCE_RUN_DIR)/charcoal-$(screen).txt" && ) true

@@ -53,6 +53,25 @@ report the exact installed APK/hash and whether the reader restored a long song.
 The hosted Android API29 and API34 checks retain interaction latency logs,
 but emulator timings do not substitute for physical C67 results.
 
+## Installed semitone trial
+
+The [November 17 emulator run](https://github.com/dilapidated-shed/tablature/actions/runs/43990509642)
+at `7bee42f7` retained the API34 log. On its 26 semitone taps, synchronous
+callbacks had a median of 541 ms, a nearest-rank p95 of 841 ms and a maximum
+of 1,108 ms. Checked chart rendering and recognition together accounted for
+11,396 of 15,020 ms. These values describe the hosted fixture.
+
+Chart recognition now stops testing unbracketed words as soon as a line fails
+to parse as chords. On a lyric line, explicit bracketed chords still count.
+Chord spans are produced in reading order, eliminating the chart-wide sort and
+duplicate search from both rendering and highlighting.
+
+Each emulator trial keeps its own `android-semitone-window.log` and
+`semitone-latency.tsv` under `acceptance-run/<run-id>-api<level>/`. The TSV
+reports count, nearest-rank p50, p95 and maximum in milliseconds for each
+direction and for all 26 callbacks. The raw window can be summarized again
+with the host Lua runtime and `ci/semitone-latency.lua`.
+
 ## Source-level performance changes
 
 The private DEX file is reused only on a full byte-for-byte match to the

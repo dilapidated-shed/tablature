@@ -351,6 +351,22 @@ tests =
   , ("ambiguous English lyric", null (recognise_chart "A song in Am\n"))
   , ("explicit lyric chord", length (recognise_chart "A [Am] song\n") ≟ 1)
   , ("chord line", length (recognise_chart "C♯7  FΔ7  Bø7\n") ≟ 3)
+  , ("mixed lyric and chord lines retain ordered, unique Unicode spans", application_request
+      "c🧪 A [C#]\r\n[Am]|G\rthe [F♭] Am\nC" ≟
+      ("15\t7\t8\t10\t6\t8\tC♯\t1|C|-\n" ++
+       "11\t13\t14\t16\t12\t14\tAm\t9|Cm|-\n" ++
+       "15\t16\t18\t19\t16\t17\tG\t7|C|-\n" ++
+       "22\t24\t25\t29\t23\t25\tF♭\t4|C|-\n" ++
+       "29\t30\t34\t35\t30\t31\tC\t0|C|-\n"))
+  , ("lyric brackets restart at an inner opener and stop at a line break", application_request
+      "clyric [bad[Em]] [ C ] [A|D] [A\nlyric C] [(Am)]" ≟
+      ("111\t13\t11\t13\t11\t13\tEm\t4|Cm|-\n" ++
+       "41\t45\t41\t45\t41\t45\tAm\t9|Cm|-\n"))
+  , ("unbracketed repeated chords survive while ambiguous lyric words are skipped", application_request
+      "cA thing Am\r\nEm|Em\tG♯" ≟
+      ("112\t14\t12\t14\t12\t14\tEm\t4|Cm|-\n" ++
+       "15\t17\t15\t17\t15\t17\tEm\t4|Cm|-\n" ++
+       "18\t20\t18\t22\t18\t20\tG♯\t8|C|-\n"))
   , ("legacy source preserved", (legacy_song "Title" "  C\r\nlyrics\n\n").source ≟ "  C\r\nlyrics\n\n")
   , ("legacy setlist", legacy_setlist "one.txt\r\ntwo.txt\n" ≟ ["one.txt", "two.txt"])
   , ("multiple song persistence", persistence_example)

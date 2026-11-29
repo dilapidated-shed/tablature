@@ -407,6 +407,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
+  timing_pid ← remote target ["pidof", package_name]
+  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
+  before_steps ← remote target timing_arguments
   ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
@@ -414,15 +417,18 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   ignore (traverse (\_ ⇒ click target "down") [1 .. 12])
   click target "up"
   click target "down"
-  timing_pid ← remote target ["pidof", package_name]
-  timing_log ← remote target ["logcat", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
-  retain "android-interaction-latency.log" timing_log
-  require "Installed semitone operations emit managed, presentation and event timings"
-    (isInfixOf "EVENT_LATENCY event=up" timing_log &&
-     isInfixOf "EVENT_LATENCY event=down" timing_log &&
-     isInfixOf "IDRIC_REQUEST code=b" timing_log &&
-     isInfixOf "VIEW_PRESENT elapsed_ms=" timing_log)
   zero_view ← ui target
+  timing_log ← remote target timing_arguments
+  retain "android-interaction-latency.log" timing_log
+  require "The timing log still contains the start of the semitone trial"
+    (isPrefixOf before_steps timing_log)
+  let step_log = pack (drop (length (unpack before_steps)) (unpack timing_log))
+  retain "android-semitone-window.log" step_log
+  require "Installed semitone operations emit managed, presentation and event timings"
+    (isInfixOf "EVENT_LATENCY event=up" step_log &&
+     isInfixOf "EVENT_LATENCY event=down" step_log &&
+     isInfixOf "IDRIC_REQUEST code=b" step_log &&
+     isInfixOf "VIEW_PRESENT elapsed_ms=" step_log)
   zero_state ← stored target
   require "Opposite installed steps restore display and preserve source"
     (zero_state.transpose_semitones ≟ 0 &&
