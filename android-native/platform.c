@@ -155,6 +155,29 @@ static void set_text(JNIEnv *env, jobject object, const char *text) {
     (*env)->CallVoidMethod(env, object, method(env, object, "setTextColor", "(I)V"), (jint)CHARCOAL_TEXT);
     (*env)->DeleteLocalRef(env, value);
 }
+/* Reader controls retain their native button hit targets, ripple and
+ * accessibility labels. Use semantic action identifiers, not translated labels
+ * or row positions, to distinguish performance controls from utility actions. */
+static int reader_primary_action(const char *identifier) {
+    return !strcmp(identifier, "library") || !strcmp(identifier, "scroll") ||
+           !strcmp(identifier, "down") || !strcmp(identifier, "up");
+}
+
+static void style_reader_button(JNIEnv *env, jobject button, const char *identifier) {
+    int primary = reader_primary_action(identifier);
+    jint background = primary ? (jint)0xff215da2 : (jint)0xff303236;
+    jint foreground = primary ? (jint)0xffffffff : (jint)0xffd0d2d5;
+    jclass colors = (*env)->FindClass(env, "android/content/res/ColorStateList");
+    jobject tint = (*env)->CallStaticObjectMethod(env, colors,
+        (*env)->GetStaticMethodID(env, colors, "valueOf", "(I)Landroid/content/res/ColorStateList;"),
+        background);
+    (*env)->CallVoidMethod(env, button, method(env, button, "setBackgroundTintList",
+        "(Landroid/content/res/ColorStateList;)V"), tint);
+    (*env)->CallVoidMethod(env, button, method(env, button, "setTextColor", "(I)V"), foreground);
+    (*env)->DeleteLocalRef(env, tint);
+    (*env)->DeleteLocalRef(env, colors);
+}
+
 static char *entry_text(JNIEnv *env, jobject object) {
     if (!object) return strdup("");
     jobject editable = (*env)->CallObjectMethod(env, object,
@@ -297,6 +320,8 @@ void platform_present(Platform *platform, const UiScreen *screen) {
         jobject button = view(platform, "android/widget/Button");
         (*env)->CallVoidMethod(env, button, method(env, button, "setAllCaps", "(Z)V"), JNI_FALSE);
         set_text(env, button, screen->actions[index].label);
+        if (screen->fixed_action_count)
+            style_reader_button(env, button, screen->actions[index].identifier);
         jstring tag = android_text(env, screen->actions[index].identifier);
         (*env)->CallVoidMethod(env, button, method(env, button, "setContentDescription",
             "(Ljava/lang/CharSequence;)V"), tag);
