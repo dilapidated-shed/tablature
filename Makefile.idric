@@ -19,8 +19,13 @@ export CHEZ ?= $(IDRIC_REPO)/_/.tools/bin/scheme
 export PATH := $(IDRIC_REPO)/_/.tools/bin:$(IDRIC_REPO)/_/.tools/chez-10.4.1/bin:$(PATH)
 export LD_LIBRARY_PATH := $(dir $(SUPPORT)):$(LD_LIBRARY_PATH)
 
-.PHONY: test policy typecheck-control core-test comparisons dex callback assets native-arm32 native-arm64 native-emulator package acceptance-driver emulator-check
-test: policy frontend-controls typecheck-control core-test comparisons
+.PHONY: test policy typecheck-control core-test comparisons dex callback assets native-arm32 native-arm64 native-emulator package acceptance-driver emulator-check dex-cache-test
+test: policy dex-cache-test frontend-controls typecheck-control core-test comparisons
+
+dex-cache-test:
+	mkdir -p build/exec
+	$(HOST_CLANG) --target=x86_64-linux-gnu -std=c17 -O2 -Wall -Wextra -Werror ci/dex-cache-test.c -o build/exec/dex-cache-test
+	./build/exec/dex-cache-test
 
 frontend-controls:
 	$(IDRIC) --source-dir $(IDRIC_REPO)/_/tests/idris2/basic/edric012 $(IDRIC_REPO)/_/tests/idris2/basic/edric012/Main.idric -o unicode-minus-control
@@ -45,6 +50,8 @@ typecheck-control:
 	mkdir -p build/exec
 	! $(IDRIC) -Werror --check --source-dir $(CORE)/typechecking $(CORE)/typechecking/RejectBroken.idric > build/exec/rejected-source.txt 2>&1
 	rg -F 'FromString Int32' build/exec/rejected-source.txt
+	! $(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/CleanupControls/RejectLostOriginal.idric > build/exec/rejected-cleanup-source.txt 2>&1
+	rg -F 'Mismatch between: "changed" and "original".' build/exec/rejected-cleanup-source.txt
 
 core-test:
 	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/Main.idric
@@ -69,17 +76,36 @@ comparisons: build/exec/lua-host
 	./build/exec/runtime-rows > build/exec/pitch-rows.tsv
 	./build/exec/runtime-rows library > build/exec/library-fixture.txt
 	./build/exec/lua-host contingency/application-test.lua "$(ROOT)" build/exec/pitch-rows.tsv build/exec/library-fixture.txt
+	./build/exec/lua-host contingency/import-regression-test.lua "$(ROOT)"
+	./build/exec/lua-host contingency/latency-regression-test.lua "$(ROOT)"
+	./build/exec/lua-host contingency/latency-cache-controls.lua "$(ROOT)"
+	./build/exec/lua-host contingency/startup-regression-test.lua "$(ROOT)"
+	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric
+	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric -o checked-request
+	cp "$(SUPPORT)" build/exec/checked-request_app/
+	./build/exec/lua-host contingency/startup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/startup-request.txt"
+	./build/exec/lua-host contingency/cleanup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/cleanup-request.txt"
 	$(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/KeyRows.idric
 	$(IDRIC) -Werror --source-dir $(CORE) $(CORE)/KeyRows.idric -o key-rows
 	cp "$(SUPPORT)" build/exec/key-rows_app/
 	./build/exec/key-rows > build/exec/key-regressions.tsv
 	./build/exec/lua-host contingency/key-regression-test.lua "$(ROOT)" build/exec/key-regressions.tsv
 
+.PHONY: startup-benchmark
+startup-benchmark:
+	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric
+	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric -o startup-bench
+	cp "$(SUPPORT)" build/exec/startup-bench_app/
+	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
+
 dex:
 	$(MAKE) -C "$(MANAGED_DEX_REPO)/dex/idric" driver IDRIC="$(IDRIC)"
 	IDRIS2_PATH="$(MANAGED_DEX_REPO)/dex/idric/build/ttc" "$(MANAGED_DEX_REPO)/dex/idric/build/exec/idric-dex" --cg dex --directive managed-exports -p contrib --source-dir "$(ROOT)/$(CORE)" --output-dir "$(ROOT)/build/exec" "$(ROOT)/$(CORE)/ManagedCore.idric" -o chordreader-pitch
 	test -s build/exec/chordreader-pitch.dex
 	test -s build/exec/chordreader-pitch.checked.anf
+	# Source recursion must reach the managed loop, not a per-chord Java call.
+	rg -Fx 'source: Chart.replace_view tail-group entry' build/exec/chordreader-pitch.dex.plan
+	rg -x 'source: checked managed recursive group Chart\..*replace_view' build/exec/chordreader-pitch.dex.plan
 	IDRIS2_PATH="$(MANAGED_DEX_REPO)/dex/idric/build/ttc" "$(MANAGED_DEX_REPO)/dex/idric/build/exec/idric-dex" --cg dex --directive managed-exports -p contrib --source-dir "$(ROOT)/$(CORE)" --output-dir "$(ROOT)/build/exec" "$(ROOT)/$(CORE)/ManagedCore.idric" -o chordreader-repeat
 	cmp build/exec/chordreader-pitch.dex build/exec/chordreader-repeat.dex
 	$(MAKE) -C "$(DEX_REPO)" build/oracles/baksmali-3.0.10.jar
@@ -115,7 +141,7 @@ ANDROID_SERIAL ?= emulator-5554
 ACCEPTANCE_NONCE ?= local
 BASELINE_APK ?= $(ROOT)/build/baseline/android/chordreader-x86_64.apk
 ACCEPTANCE_RUN_DIR := $(ROOT)/build/acceptance-run/$(ACCEPTANCE_NONCE)
-emulator-check:
+emulator-check: build/exec/lua-host
 	mkdir -p build/acceptance-run
 	mkdir "$(ACCEPTANCE_RUN_DIR)"
 	cp build/exec/android-acceptance "$(ACCEPTANCE_RUN_DIR)/"
@@ -127,6 +153,9 @@ emulator-check:
 	rm -f build/exec/chordreader-*.png
 	"$(ACCEPTANCE_RUN_DIR)/android-acceptance" "$(ADB)" "$(ANDROID_SERIAL)" "$(ACCEPTANCE_RUN_DIR)/candidate.apk" "$(ACCEPTANCE_RUN_DIR)/chordreader-pitch.dex" "$(ACCEPTANCE_RUN_DIR)/chordreader-mutant.dex" "$(ACCEPTANCE_RUN_DIR)/chordreader-runner.dex" "$(ACCEPTANCE_NONCE)" "$(ACCEPTANCE_RUN_DIR)/baseline.apk"
 	cp build/exec/android-emulator.receipt.tsv "$(ACCEPTANCE_RUN_DIR)/"
+	cp build/exec/android-interaction-latency.log build/exec/android-semitone-window.log build/exec/android-restored.log "$(ACCEPTANCE_RUN_DIR)/"
+	./build/exec/lua-host ci/semitone-latency.lua "$(ACCEPTANCE_RUN_DIR)/android-semitone-window.log" > "$(ACCEPTANCE_RUN_DIR)/semitone-latency.tmp"
+	mv "$(ACCEPTANCE_RUN_DIR)/semitone-latency.tmp" "$(ACCEPTANCE_RUN_DIR)/semitone-latency.tsv"
 	cp build/exec/chordreader-*.png "$(ACCEPTANCE_RUN_DIR)/"
 	$(ANDROID_GREASE) "$(CHARCOAL_ACCEPTANCE)/charcoal/self-test.grease" "$(ANDROID_GREASE)" "$(shell command -v ffmpeg)" "$(ACCEPTANCE_RUN_DIR)/charcoal-self-test"
 	$(foreach screen,reader transposed-fingering guitar ukulele custom,$(ANDROID_GREASE) "$(CHARCOAL_ACCEPTANCE)/charcoal/check-frame.grease" "$(shell command -v ffmpeg)" "$(ACCEPTANCE_RUN_DIR)/chordreader-$(screen).png" "$(ACCEPTANCE_RUN_DIR)/charcoal-$(screen).txt" && ) true

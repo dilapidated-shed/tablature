@@ -40,6 +40,12 @@ transition "save-chart" identifier title source state =
   in Right (update_reader (import_song selected title source) state)
 transition "open" identifier _ _ state = Right (update_reader (open_song identifier) state)
 transition "remove" identifier _ _ state = Right (update_reader (remove_song identifier) state)
+transition "clean-up" _ _ _ state = Right (update_reader clean_up_song state)
+transition "revert-original" _ _ _ state = Right (update_reader revert_original state)
+transition "auto-cleanup" enabled _ _ state = case enabled of
+  "1" ⇒ Right (update_reader (automatic_cleanup True) state)
+  "0" ⇒ Right (update_reader (automatic_cleanup False) state)
+  _ ⇒ Left "Invalid automatic cleanup setting"
 transition "remove-setlist" selected _ _ state = do
   ordinal ← number selected
   Right (remove_setlist_at ordinal state)
@@ -49,6 +55,11 @@ transition "key" source destination _ state = do
   source_key ← parse_key source
   destination_key ← parse_key destination
   Right (update_reader (transpose_between_declared_keys source_key destination_key) state)
+transition "display-key" source _ _ state = do
+  key ← parse_key source
+  Right (update_reader (choose_display_key key) state)
+transition "clear-display-key" _ _ _ state =
+  Right (update_reader clear_display_key state)
 transition "capo-up" _ _ _ state = Right (update_reader (capo_to (S state.capo_fret)) state)
 transition "capo-down" _ _ _ state = Right (update_reader (capo_to (minus state.capo_fret 1)) state)
 transition "setlist" title identifiers selected state =
@@ -100,8 +111,12 @@ request ('g' :: source) = do
   chord ← parse_chord spelling
   diagram ← custom_diagram string_count positions
   Right (print_chord chord ++ "\t" ++ joinBy "," (map position_text diagram.positions))
-request ('v' :: source) = map encode_library (decode_library (pack source))
-request ('b' :: source) = map reader_text (decode_library (pack source))
+request ('v' :: source) = map encode_library (decode_library_characters source)
+request ('b' :: source) = map reader_text (decode_library_characters source)
+request ('j' :: source) = do
+  state ← decode_library_characters source
+  rendered ← reader_view state
+  Right (field rendered.text ++ concat (map position_row rendered.chords))
 request ('e' :: source) = do
   [speed_text, elapsed_text, remainder_text] ← fields 3 source
     | _ ⇒ Left "Scrolling requires speed, elapsed time and remainder"

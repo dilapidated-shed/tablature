@@ -1,0 +1,213 @@
+module StartupTests
+
+import Data.Text
+import Music
+import Key
+import Reader
+import ManagedCore
+import System
+
+fixture : Text → ReaderState
+fixture source = update_reader (import_song "fixture" "Startup fixture" source) initial_reader
+
+d_major : WrittenKey
+d_major = Written_key (Written_note d_note 0) major_key
+
+a_major : WrittenKey
+a_major = Written_key (Written_note a_note 0) major_key
+
+b_flat_major : WrittenKey
+b_flat_major = Written_key (Written_note b_note (-1)) major_key
+
+written : ReaderState → ReaderState
+written = update_reader (transpose_between_declared_keys a_major b_flat_major)
+
+||| The count, rendered bytes and complete span rows below are literal
+||| expectations. Neither the new renderer nor recognise_chart supplies them.
+golden : ReaderState → Number → Text → Text → Bool
+golden state scalar_count rendered rows =
+  application_request ("j" ++ encode_library state) ≟
+    "1" ++ show scalar_count ++ ":" ++ rendered ++ rows
+
+unicode_source : Text
+unicode_source = "🧪 A [C#]\r\n[Am]|G\rthe [Fb] Am\nC"
+
+unicode_zero : Bool
+unicode_zero = golden (fixture unicode_source) 30
+  "🧪 A [C♯]\r\n[Am]|G\rthe [F♭] Am\nC"
+  ("5\t7\t8\t12\t6\t8\tC♯\t1|C|-\n" ++
+   "11\t13\t16\t18\t12\t14\tAm\t9|Cm|-\n" ++
+   "15\t16\t20\t21\t16\t17\tG\t7|C|-\n" ++
+   "22\t24\t27\t31\t23\t25\tF♭\t4|C|-\n" ++
+   "29\t30\t36\t37\t30\t31\tC\t0|C|-\n")
+
+unicode_up : Bool
+unicode_up = golden (update_reader (transpose_to 1) (fixture unicode_source)) 31
+  "🧪 A [D]\r\n[A♯m]|G♯\rthe [F] Am\nC♯"
+  ("5\t6\t8\t9\t6\t7\tD\t2|C|-\n" ++
+   "10\t13\t13\t18\t11\t14\tA♯m\t10|Cm|-\n" ++
+   "15\t17\t20\t24\t16\t18\tG♯\t8|C|-\n" ++
+   "23\t24\t30\t31\t24\t25\tF\t5|C|-\n" ++
+   "29\t31\t36\t40\t30\t32\tC♯\t1|C|-\n")
+
+astral_accidentals : Bool
+astral_accidentals = golden (fixture "🧪 [C𝄪] [F𝄫]\r\n") 15
+  "🧪 [C♯♯] [F♭♭]\r\n"
+  ("3\t6\t6\t13\t4\t7\tC♯♯\t2|C|-\n" ++
+   "9\t12\t16\t23\t10\t13\tF♭♭\t3|C|-\n")
+
+repeated_aliases : Bool
+repeated_aliases = golden (fixture "C C# C♯\n") 8 "C C♯ C♯\n"
+  ("0\t1\t0\t1\t0\t1\tC\t0|C|-\n" ++
+   "2\t4\t2\t6\t2\t4\tC♯\t1|C|-\n" ++
+   "5\t7\t7\t11\t5\t7\tC♯\t1|C|-\n")
+
+repeated_shifted : Bool
+repeated_shifted = golden (update_reader (transpose_to 1) (fixture "C C# C♯\n"))
+  7 "C♯ D D\n"
+  ("0\t2\t0\t4\t0\t2\tC♯\t1|C|-\n" ++
+   "3\t4\t5\t6\t3\t4\tD\t2|C|-\n" ++
+   "5\t6\t7\t8\t5\t6\tD\t2|C|-\n")
+
+written_distinctions : Bool
+written_distinctions = golden
+  (update_reader (transpose_to 1) (fixture "A/C♯  A/D♭  A/C#\r\n[A/C#] lyric[A/D♭]"))
+  36 "B♭/D  A♯/D  B♭/D\r\n[B♭/D] lyric[A♯/D]"
+  ("0\t4\t0\t6\t0\t4\tB♭/D\t10|C|2\n" ++
+   "6\t10\t8\t14\t6\t10\tA♯/D\t10|C|2\n" ++
+   "12\t16\t16\t22\t12\t16\tB♭/D\t10|C|2\n" ++
+   "19\t23\t25\t31\t19\t23\tB♭/D\t10|C|2\n" ++
+   "31\t35\t39\t45\t31\t35\tA♯/D\t10|C|2\n")
+
+nested_brackets : Bool
+nested_brackets = golden
+  (fixture "lyric [bad[Em]] [ C ] [A|D] [A\nlyric C] [(Am)]")
+  44 "lyric [bad[Em]] [ C ] [A|D] [A\nlyric C] [Am]"
+  ("11\t13\t11\t13\t11\t13\tEm\t4|Cm|-\n" ++
+   "41\t43\t41\t43\t41\t43\tAm\t9|Cm|-\n")
+
+capo_only : Bool
+capo_only = golden (update_reader (capo_to 2) (fixture "C  G\n")) 6 "B♭  F\n"
+  ("0\t2\t0\t4\t0\t2\tB♭\t10|C|-\n" ++
+   "4\t5\t6\t7\t4\t5\tF\t5|C|-\n")
+
+display_spelling : Bool
+display_spelling = golden
+  (update_reader (choose_display_key d_major) (fixture "Gbm7 Gb7\n"))
+  9 "F♯m7 F♯7\n"
+  ("0\t4\t0\t6\t0\t4\tF♯m7\t6|Cm7|-\n" ++
+   "5\t8\t7\t12\t5\t8\tF♯7\t6|C7|-\n")
+
+grouped_spelling : Bool
+grouped_spelling = golden
+  (update_reader (choose_display_key d_major) (fixture "G(b)m7 [G(b)7]\n"))
+  15 "F(♯)m7 [F(♯)7]\n"
+  ("0\t6\t0\t8\t0\t6\tF♯m7\t6|Cm7|-\n" ++
+   "8\t13\t10\t17\t8\t13\tF♯7\t6|C7|-\n")
+
+display_with_shift : Bool
+display_with_shift = golden
+  (update_reader (transpose_to 1)
+    (update_reader (choose_display_key d_major) (fixture "Gbm7 Gb7\n")))
+  7 "Gm7 G7\n"
+  ("0\t3\t0\t3\t0\t3\tGm7\t7|Cm7|-\n" ++
+   "4\t6\t4\t6\t4\t6\tG7\t7|C7|-\n")
+
+written_keys : Bool
+written_keys = golden (written (fixture "A/C♯  E♭7\r\n"))
+  11 "B♭/D  F♭7\r\n"
+  ("0\t4\t0\t6\t0\t4\tB♭/D\t10|C|2\n" ++
+   "6\t9\t8\t13\t6\t9\tF♭7\t4|C7|-\n")
+
+written_and_capo : Bool
+written_and_capo = golden
+  (update_reader (capo_to 1) (written (fixture "A/C♯  E♭7\r\n")))
+  11 "A/C♯  E♭7\r\n"
+  ("0\t4\t0\t6\t0\t4\tA/C♯\t9|C|1\n" ++
+   "6\t9\t8\t13\t6\t9\tE♭7\t3|C7|-\n")
+
+||| This comparison deliberately invokes the retained production operations,
+||| rather than reproducing the new traversal inside the test.
+public export
+separate_response : Text → Text
+separate_response encoded = case unpack (application_request ("b" ++ encoded)) of
+  '1' :: rendered ⇒ case unpack (application_request ("c" ++ pack rendered)) of
+    '1' :: rows ⇒ "1" ++ field (pack rendered) ++ pack rows
+    failure ⇒ pack failure
+  failure ⇒ pack failure
+
+agreement : ReaderState → Bool
+agreement state =
+  let encoded = encode_library state
+  in application_request ("j" ++ encoded) ≟ separate_response encoded
+
+differential_charts : List Text
+differential_charts =
+  [ "", "A thing Am\r\n", "C", "C# C♯ C𝄪 F𝄫\r\n", unicode_source
+  , "Em|Em\tG♯", "A [Am] song\n", "lyric [bad[Em]] [ C ] [A|D] [A\nlyric C] [(Am)]"
+  , "A/C♯ A/D♭ A/C# A/D♭\r\n[A/C#] lyric[A/D♭]"
+  , "G(b)m7 [G(b)7]\n", "é 🧪 [C6/9] 雨 [Bø7]\r\n"
+  , "C C# Cb C♯ C♭ C𝄪 D Db D♭ D# D♯ Eb E♭ E F F# F♯ Gb G♭ G G# G♯ Ab A♭ A Bb B♭ B C# C♯\n"
+  , "Cmaj7 CΔ7 Cm7 C-7 G7b9#11 F#sus4 Cadd9 B°7 Bø7\r\n"
+  , "[C]\r\n\r\n[Dm]lyric [Em]\rlyrics in A and Am\nF"
+  ]
+
+raw_reader : Text → Text → Text → Text → Text
+raw_reader screen shift capo position = "ChordReader/Idric/1\nR" ++
+  field "" ++ field screen ++ field shift ++ field capo ++ field position
+
+refusal : Text → Text → Bool
+refusal encoded message = application_request ("j" ++ encoded) ≟ "0" ++ message
+
+public export
+startup_tests : List (Text, Bool)
+startup_tests =
+  [ ("startup golden: no selected song", golden initial_reader 0 "" "")
+  , ("startup golden: empty selected song", golden (fixture "") 0 "" "")
+  , ("startup golden: ambiguous lyric words remain lyrics", golden (fixture "A thing Am\r\n") 12 "A thing Am\r\n" "")
+  , ("startup golden: Unicode, CRLF and embedded lyric chords", unicode_zero)
+  , ("startup golden: changed chord lengths adjust all three offset units", unicode_up)
+  , ("startup golden: astral accidental aliases and an astral lyric", astral_accidentals)
+  , ("startup golden: repeated and differently written aliases", repeated_aliases)
+  , ("startup golden: repeated shifted spellings", repeated_shifted)
+  , ("startup golden: written slash-bass distinctions survive", written_distinctions)
+  , ("startup golden: nested and incomplete lyric brackets", nested_brackets)
+  , ("startup golden: capo changes the rendered pitch", capo_only)
+  , ("startup golden: explicit display key", display_spelling)
+  , ("startup golden: parenthesised accidental display spelling", grouped_spelling)
+  , ("startup golden: chromatic shift supersedes display preference", display_with_shift)
+  , ("startup golden: written key interval", written_keys)
+  , ("startup golden: written key followed by capo", written_and_capo)
+  , ("startup refusal: unrecognised format", refusal "" "Unrecognised library format; import legacy .txt/.pl files separately")
+  , ("startup refusal: truncated song", refusal "ChordReader/Idric/1\nS10:ab" "Truncated song record")
+  , ("startup refusal: negative viewport", refusal (raw_reader "reading_song" "-1" "0" "-12")
+       "Invalid saved scroll position: expected a nonnegative whole number")
+  , ("startup refusal: malformed semitone", refusal (raw_reader "reading_song" "bad" "0" "0")
+       "Invalid saved semitone displacement: expected a signed whole number")
+  , ("startup refusal: negative capo", refusal (raw_reader "reading_song" "0" "-1" "0")
+       "Invalid saved capo: expected a nonnegative whole number")
+  , ("startup refusal: invalid screen", refusal (raw_reader "bad" "0" "0" "0") "Invalid saved reader screen")
+  , ("startup refusal: unknown selected song", refusal
+       (encode_library ({ selected_song := Just "unknown" } initial_reader)) "Stored reader refers to an unknown song")
+  , ("startup refusal: duplicate song identifier", refusal
+       (encode_library ({ songs $= (\songs ⇒ songs ++ songs) } (fixture "C"))) "Duplicate song identifier in stored library")
+  , ("startup refusal: inconsistent written interval and declared keys", refusal
+       (encode_library ({ key_interval := Just (Written_interval 1 2) } (written (fixture "C"))))
+       "Stored keys disagree with the written interval")
+  ] ++ concatMap (\chart ⇒ concatMap (\shift ⇒ map (\capo ⇒
+    ("startup differential chromatic " ++ show shift ++ " capo " ++ show capo ++ " " ++ chart,
+      agreement (update_reader (capo_to capo) (update_reader (transpose_to shift) (fixture chart)))))
+    [0, 2]) [-13, -2, -1, 0, 1, 2, 12, 13]) differential_charts ++
+  concatMap (\chart ⇒ map (\capo ⇒
+    ("startup differential written capo " ++ show capo ++ " " ++ chart,
+      agreement (update_reader (capo_to capo) (written (fixture chart))))) [0, 1, 2]) differential_charts ++
+  map (\chart ⇒ ("startup differential display key " ++ chart,
+    agreement (update_reader (choose_display_key d_major) (fixture chart)))) differential_charts
+
+main : IO ()
+main = do
+  let failed = filter (\(_, result) ⇒ not result) startup_tests
+  traverse_ (\(name, _) ⇒ putStrLn ("FAIL\t" ++ name)) failed
+  if null failed
+    then putStrLn ("PASS\t" ++ show (length startup_tests) ++ " startup checks")
+    else exitFailure

@@ -1,0 +1,44 @@
+module CleanupFile
+
+import Data.Text
+import Cleanup
+import CleanupTests
+import System
+import System.File
+
+-- External file I/O is the effectful host boundary. Cleanup stays pure.
+%default covering
+
+read_chart : Text → IO Text
+read_chart path = do
+  Right source ← readFile path
+    | Left problem ⇒ do
+        putStrLn ("Could not read the cleanup input: " ++ show problem)
+        exitFailure
+  pure source
+
+run_check : (Text, Bool) → IO Bool
+run_check (label, passed) = do
+  putStrLn ((if passed then "PASS\t" else "FAIL\t") ++ label)
+  pure passed
+
+main : IO ()
+main = do
+  arguments ← getArgs
+  case arguments of
+    [_, "--self-test"] ⇒ do
+      results ← traverse run_check cleanup_tests
+      if all id results then pure () else exitFailure
+    [_, source_path] ⇒ do
+      source ← read_chart source_path
+      putStr (clean_chart source)
+    [_, "--restore", source_path] ⇒ do
+      source ← read_chart source_path
+      case plan_cleanup source of
+        Just plan ⇒ putStr (restore_source plan)
+        Nothing ⇒ do
+          putStrLn "The cleanup plan could not reconstruct its original input"
+          exitFailure
+    _ ⇒ do
+      putStrLn "usage: cleanup-file --self-test | [--restore] INPUT_FILE"
+      exitFailure

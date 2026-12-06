@@ -1,0 +1,126 @@
+module CleanupReaderTests
+
+import Data.Text
+import Data.Maybe
+import Chart
+import Reader
+import ManagedCore
+import CleanupTests
+
+imported_chart : ReaderState
+imported_chart = update_reader (import_song "one" "Imaginary song" sample_chart) initial_reader
+
+manual_chart : ReaderState
+manual_chart = update_reader (import_song "one" "Imaginary song" sample_chart)
+  (update_reader (automatic_cleanup False) initial_reader)
+
+active_source : ReaderState → Maybe Text
+active_source state = map source (selected_document state)
+
+round_trip : ReaderState → Maybe ReaderState
+round_trip state = case decode_library (encode_library state) of
+  Left _ ⇒ Nothing
+  Right reopened ⇒ Just reopened
+
+managed_transition : Text → Text → ReaderState → Maybe ReaderState
+managed_transition event first state =
+  case unpack (application_request ("u" ++ field (encode_library state) ++
+    field event ++ field first ++ field "" ++ field "")) of
+    '1' :: encoded ⇒ case decode_library (pack encoded) of
+      Right changed ⇒ Just changed
+      Left _ ⇒ Nothing
+    _ ⇒ Nothing
+
+legacy_library : Text
+legacy_library = "ChordReader/Idric/1\nP2:202:246:Guitar" ++
+  "S" ++ field "one" ++ field "Imaginary song" ++ field sample_chart
+
+public export
+cleanup_reader_tests : List (Text, Bool)
+cleanup_reader_tests =
+  [ ("new imports clean automatically by default",
+      imported_chart.auto_cleanup && active_source imported_chart ≟ Just sample_clean_chart)
+  , ("automatic cleanup keeps the exact pre-cleanup source",
+      original_chart "one" imported_chart ≟ Just sample_chart)
+  , ("disabled automatic cleanup imports exact text",
+      active_source manual_chart ≟ Just sample_chart && isNothing (original_chart "one" manual_chart))
+  , ("enabling automatic cleanup leaves existing charts intact",
+      active_source (update_reader (automatic_cleanup True) manual_chart) ≟ Just sample_chart)
+  , ("manual cleanup works while automatic cleanup is disabled",
+      let cleaned = update_reader clean_up_song manual_chart
+      in active_source cleaned ≟ Just sample_clean_chart && original_chart "one" cleaned ≟ Just sample_chart)
+  , ("no effective cleanup creates no original snapshot",
+      let clean = update_reader (import_song "one" "Clean" "C\nno advertising\n") initial_reader
+      in isNothing (original_chart "one" clean))
+  , ("repeated cleanup keeps the first original",
+      original_chart "one" (update_reader clean_up_song imported_chart) ≟ Just sample_chart)
+  , ("edits preserve the first original",
+      original_chart "one" (update_reader (edit_song "G\nmy edit") imported_chart) ≟ Just sample_chart)
+  , ("another effective cleanup never replaces the first original",
+      let edited = update_reader (edit_song (sample_widget ++ "G\nmy later lyric")) imported_chart
+          cleaned = update_reader clean_up_song edited
+      in active_source cleaned ≟ Just "G\nmy later lyric" &&
+        original_chart "one" cleaned ≟ Just sample_chart)
+  , ("existing save-chart acts as an edit without another automatic cleanup",
+      let edited = update_reader (import_song "one" "Edited title" sample_chart) imported_chart
+      in active_source edited ≟ Just sample_chart && original_chart "one" edited ≟ Just sample_chart)
+  , ("revert restores exact text after edit and persistence",
+      case round_trip (update_reader (edit_song "G\nmy edit") imported_chart) of
+        Just reopened ⇒ active_source (update_reader revert_original reopened) ≟ Just sample_chart &&
+          original_chart "one" (update_reader revert_original reopened) ≟ Just sample_chart
+        Nothing ⇒ False)
+  , ("cleaned text and original both survive persistence",
+      case round_trip imported_chart of
+        Just reopened ⇒ active_source reopened ≟ Just sample_clean_chart &&
+          original_chart "one" reopened ≟ Just sample_chart
+        Nothing ⇒ False)
+  , ("automatic cleanup preference survives persistence",
+      case round_trip manual_chart of
+        Just reopened ⇒ not reopened.auto_cleanup
+        Nothing ⇒ False)
+  , ("legacy libraries default to cleanup on without rewriting saved songs",
+      case decode_library legacy_library of
+        Right reopened ⇒ reopened.auto_cleanup &&
+          map (\song ⇒ song.document.source) reopened.songs ≟ [sample_chart] &&
+          null reopened.cleanup_originals
+        Left _ ⇒ False)
+  , ("deleting a song removes its recovery snapshot",
+      null (update_reader (remove_song "one") imported_chart).cleanup_originals)
+  , ("another import cannot overwrite a song's original",
+      original_chart "one" (update_reader (import_song "two" "Second" sample_chart) imported_chart) ≟
+        Just sample_chart)
+  , ("revert without an original reports its boundary",
+      (update_reader revert_original manual_chart).last_error ≟ Just "No original text is stored for this song")
+  , ("managed cleanup transition executes the checked path",
+      case managed_transition "clean-up" "" manual_chart of
+        Just cleaned ⇒ active_source cleaned ≟ Just sample_clean_chart &&
+          original_chart "one" cleaned ≟ Just sample_chart
+        Nothing ⇒ False)
+  , ("managed revert transition retains its recovery source",
+      case managed_transition "revert-original" "" imported_chart of
+        Just restored ⇒ active_source restored ≟ Just sample_chart &&
+          original_chart "one" restored ≟ Just sample_chart
+        Nothing ⇒ False)
+  , ("managed cleanup preference accepts off",
+      case managed_transition "auto-cleanup" "0" imported_chart of
+        Just changed ⇒ not changed.auto_cleanup && active_source changed ≟ Just sample_clean_chart
+        Nothing ⇒ False)
+  , ("managed cleanup preference refuses arbitrary flags",
+      isNothing (managed_transition "auto-cleanup" "probably" imported_chart))
+  , ("stored cleanup original requires an existing song",
+      case decode_library ("ChordReader/Idric/1\nO" ++ field "missing" ++ field "raw") of
+        Left problem ⇒ problem ≟ "Cleanup original refers to an unknown song"
+        Right _ ⇒ False)
+  , ("stored duplicate originals are refused",
+      case decode_library (encode_library imported_chart ++ "O" ++ field "one" ++ field "wrong") of
+        Left problem ⇒ problem ≟ "Duplicate cleanup original in stored library"
+        Right _ ⇒ False)
+  , ("stored truncated original is refused",
+      case decode_library (encode_library imported_chart ++ "O1:x20:short") of
+        Left problem ⇒ problem ≟ "Truncated cleanup original"
+        Right _ ⇒ False)
+  , ("stored arbitrary automatic cleanup flag is refused",
+      case decode_library "ChordReader/Idric/1\nA5:maybe" of
+        Left problem ⇒ problem ≟ "Invalid automatic cleanup setting"
+        Right _ ⇒ False)
+  ]

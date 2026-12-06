@@ -59,20 +59,25 @@ attribute : Text → Text → Maybe Text
 attribute name node = map (\characters ⇒ pack (takeWhile (/= '"') characters))
   (after (unpack (name ++ "=\"")) (unpack node))
 
-coordinates : Text → Maybe (Integer, Integer)
-coordinates bounds =
+rectangle : Text → Maybe (Integer, Integer, Integer, Integer)
+rectangle bounds =
   let groups : List Text = filter (\part ⇒ length (unpack part) > 0)
         (forget (Data.Text.split (\character ⇒ character < '0' || character > '9') bounds))
   in case the (Maybe (List Integer)) (traverse (parsePositive {a=Integer}) groups) of
     Just [left, top, right, bottom] ⇒
-      if right > left && bottom > top then Just ((left + right) `div` 2, (top + bottom) `div` 2) else Nothing
+      if right > left && bottom > top then Just (left, top, right, bottom) else Nothing
     _ ⇒ Nothing
+
+matching_rectangle : Text → Text → Text → Maybe (Integer, Integer, Integer, Integer)
+matching_rectangle field value xml = do
+  node ← find (\node ⇒ attribute field node ≟ Just value) (forget (Data.Text.split (== '<') xml))
+  bounds ← attribute "bounds" node
+  rectangle bounds
 
 matching_position : Text → Text → Text → Maybe (Integer, Integer)
 matching_position field value xml = do
-  node ← find (\node ⇒ attribute field node ≟ Just value) (forget (Data.Text.split (== '<') xml))
-  bounds ← attribute "bounds" node
-  coordinates bounds
+  (left, top, right, bottom) ← matching_rectangle field value xml
+  pure ((left + right) `div` 2, (top + bottom) `div` 2)
 
 button_position : Text → Text → Maybe (Integer, Integer)
 button_position = matching_position "content-desc"
@@ -188,6 +193,80 @@ import_text target name source = do
 find_song : Text → ReaderState → Maybe Song
 find_song title library = find (\song ⇒ song.document.title ≟ title) library.songs
 
+swipe_chart : Target → (Integer, Integer, Integer, Integer) → Bool → IO ()
+swipe_chart target (left, top, right, bottom) toward_end = do
+  let x = (left + right) `div` 2
+  let quarter = (bottom - top) `div` 4
+  let upper = top + quarter
+  let lower = bottom - quarter
+  let start : Integer = if toward_end then lower else upper
+  let finish : Integer = if toward_end then upper else lower
+  ignore (remote target ["input", "swipe", show x, show start, show x, show finish, "500"])
+
+exercise_fixed_semitones : Target → IO ()
+exercise_fixed_semitones target = do
+  before ← stored target
+  original_view ← ui target
+  case (matching_rectangle "class" "android.widget.ScrollView" original_view,
+        button_position "up" original_view, button_position "down" original_view) of
+    (Just bounds@(_, top, _, bottom), Just (up_x, up_y), Just (down_x, down_y)) ⇒ do
+      let quarter = (bottom - top) `div` 4
+      swipe_chart target bounds True
+      scrolled_view ← ui target
+      require "Both semitone controls stay above the chart at their original coordinates after a swipe"
+        (up_y < top && down_y < top &&
+         button_position "up" scrolled_view ≟ Just (up_x, up_y) &&
+         button_position "down" scrolled_view ≟ Just (down_x, down_y))
+      click target "up"
+      raised_view ← ui target
+      raised ← stored target
+      require "The fixed raise control transposes from a substantially scrolled position"
+        (raised.transpose_semitones ≟ before.transpose_semitones + 1 &&
+         raised.scroll_position > before.scroll_position + cast quarter &&
+         button_position "down" raised_view ≟ Just (down_x, down_y))
+      click target "down"
+      ignore (ui target)
+      restored ← stored target
+      require "The fixed lower control restores the key and keeps the scrolled chart position"
+        (restored.transpose_semitones ≟ before.transpose_semitones &&
+         restored.scroll_position ≟ raised.scroll_position)
+    _ ⇒ fail_check "Reader viewport and both semitone controls must be visible before scrolling"
+
+||| Check the *installed* Android screen, current checked state, and fresh app
+||| epoch. The original song bytes must never be rewritten by a display option.
+exercise_key_spelling_view : Target → Text → IO ()
+exercise_key_spelling_view target nonce = do
+  let title = "Key spelling " ++ nonce
+  let chart = "Dmaj7 B7\nGbm7 Bm7\nEm7 Gb7\nA/D♭\n"
+  import_text target (title ++ ".txt") chart
+  click target "display-key"
+  form ← ui target
+  case matching_position "class" "android.widget.EditText" form of
+    Nothing ⇒ fail_check "Display key text input is not visible"
+    Just (x, y) ⇒ do
+      ignore (remote target ["input", "tap", show x, show y])
+      ignore (remote target ["input", "text", "D%smajor"])
+  click target "save"
+  preferred ← ui target
+  require "Real D-major spelling option displays F sharp for G-flat roots"
+    (isInfixOf "F♯m7" preferred && isInfixOf "F♯7" preferred &&
+     isInfixOf "A/D♭" preferred && not (isInfixOf "G♭m7" preferred))
+  stored_state ← stored target
+  require "Display preference retains exact imported chart source and declared key"
+    (map (\song ⇒ song.document.source) (find_song title stored_state) ≟ Just chart &&
+     map print_key stored_state.display_key ≟ Just "D major")
+  ignore (remote target ["am", "force-stop", package_name])
+  start_application target
+  reopened ← ui target
+  require "Key spelling persists on actual restart" (isInfixOf "F♯m7" reopened)
+  click target "clear-display-key"
+  original ← ui target
+  cleared ← stored target
+  require "Clearing preference restores original spelling without changing source"
+    (isInfixOf "G♭m7" original && isNothing cleared.display_key &&
+     map (\song ⇒ song.document.source) (find_song title cleared) ≟ Just chart)
+
+
 exercise_legacy_setlist_edit : Target → ReaderState → IO ()
 exercise_legacy_setlist_edit target original = do
   click target "setlists"
@@ -299,12 +378,186 @@ exercise_removal target nonce first_title original = do
      map (\song ⇒ (song.identifier, song.document.source)) list_removed.songs ≟
       map (\song ⇒ (song.identifier, song.document.source)) original.songs)
 
+log_count : Text → Text → Number
+log_count marker log = length (filter (isInfixOf marker) (lines log))
+
+||| The input is already scoped to the newly started application process.
+||| These are synchronous work counts, not first-frame timing assertions.
+single_startup_view : Text → Bool
+single_startup_view log =
+  log_count "IDRIC_REQUEST code=j " log ≟ 1 &&
+  log_count "IDRIC_REQUEST code=v " log ≟ 1 &&
+  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 1 &&
+  log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
+  log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
+  log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
+  log_count "IDRIC_REQUEST code=c " log ≟ 0 &&
+  not (isInfixOf "success=0" log)
+
+-- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
+-- ClipData for URI grants. Reuse the exact URI authorized by the genuine
+-- document picker instead of inventing a provider/document identifier.
+readable_document_grants : Text → List Text
+readable_document_grants dump = nub (collect (lines dump))
+  where
+    collect : List Text → List Text
+    collect (header :: owner :: modes :: rest) =
+      let permitted = isPrefixOf "UriPermission{" (trim header) &&
+            isSuffixOf " [user 0]}" (trim header) &&
+            elem ("targetPkg=" ++ package_name) (words owner) &&
+            elem "targetUserId=0" (words owner) &&
+            (elem "mode=0x1" (words modes) || elem "mode=0x3" (words modes))
+          remaining = collect (owner :: modes :: rest)
+      in case find (isPrefixOf "content://") (words header) of
+        Just uri ⇒ if permitted then uri :: remaining else remaining
+        Nothing ⇒ remaining
+    collect _ = []
+
+shared_document_uri : Text → Text → Maybe Text
+shared_document_uri before after =
+  let prior = readable_document_grants before
+      current = readable_document_grants after
+      fresh = filter (\uri ⇒ not (elem uri prior)) current
+  in case fresh of
+    [uri] ⇒ Just uri
+    [] ⇒ case current of
+      [uri] ⇒ Just uri
+      _ ⇒ Nothing
+    _ ⇒ Nothing
+
 self_test : IO ()
 self_test = do
   require "XML target bounds" (button_position "save"
     "<node content-desc=\"other\" bounds=\"[0,0][40,40]\"/><node content-desc=\"save\" bounds=\"[10,20][70,60]\"/>" ≟ Just (40, 40))
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
+  let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
+      view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
+      startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
+      resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
+      good = chart ++ view ++ startup ++ validation ++ resumed
+  require "One checked startup View is accepted" (single_startup_view good)
+  require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
+  require "Skipped startup admission is rejected"
+    (not (single_startup_view (chart ++ view ++ startup ++ resumed)))
+  require "Repeated recognition is rejected"
+    (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
+  require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
+  let export_uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2FAcceptance%20fixture.pl"
+      opened_uri = "content://com.android.providers.downloads.documents/document/msf%3A42"
+      grant = \uri, target, mode ⇒ "    UriPermission{abc " ++ uri ++ " [user 0]}\n" ++
+        "      targetUserId=0 sourcePkg=com.android.providers.downloads targetPkg=" ++ target ++ "\n" ++
+        "      mode=" ++ mode ++ " owned=0x3 global=0x0 persistable=0x3 persisted=0x0\n"
+      exported = grant export_uri package_name "0x3"
+      opened = grant opened_uri package_name "0x1"
+  require "The picker URI is preserved exactly and duplicate owners are deduplicated"
+    (shared_document_uri exported (exported ++ exported) ≟ Just export_uri)
+  require "A newly granted picker alias is selected over the export URI"
+    (shared_document_uri exported (exported ++ opened) ≟ Just opened_uri)
+  require "Other packages and non-read grants are excluded"
+    (shared_document_uri "" (grant export_uri (package_name ++ ".other") "0x1" ++
+      grant export_uri package_name "0x2" ++ grant export_uri package_name "0x10" ++ opened) ≟ Just opened_uri)
+  require "Ambiguous new or unchanged document grants are rejected"
+    (shared_document_uri "" (exported ++ opened) ≟ Nothing &&
+     shared_document_uri (exported ++ opened) (exported ++ opened) ≟ Nothing)
+  require "Incomplete grants and a URI from another user are rejected"
+    (shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n") ≟ Nothing &&
+     shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 1]}\n" ++
+       "targetUserId=0 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing &&
+     shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n" ++
+       "targetUserId=1 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing)
+
+-- New imports and successful cleanup start at the top of the reader. Search
+-- its actual scrollable controls rather than assuming their pixel positions.
+reveal_reader_control : Target → Text → Number → IO Text
+reveal_reader_control target control Z = fail_check ("Reader control is not reachable: " ++ control)
+reveal_reader_control target control (S attempts) = do
+  xml ← ui target
+  case button_position control xml of
+    Just _ ⇒ pure xml
+    Nothing ⇒ case matching_rectangle "class" "android.widget.ScrollView" xml of
+      Nothing ⇒ fail_check ("Reader control and scroll view are absent: " ++ control)
+      Just bounds ⇒ do
+        swipe_chart target bounds True
+        sleep 1
+        reveal_reader_control target control attempts
+
+exercise_cleanup : Target → Text → IO ()
+exercise_cleanup target nonce = do
+  before ← stored target
+  require "Automatic cleanup defaults on for the upgraded library" before.auto_cleanup
+  let automatic_title = "Cleanup automatic " ++ nonce
+  let manual_title = "Cleanup manual " ++ nonce
+  -- Independently written synthetic input: one complete video wrapper,
+  -- Unicode chords, chord-free prose, tabs, CRLF, and no final newline.
+  let opening = "C♯\tG/B\r\nA synthetic lyric without chord symbols.\r\n"
+  let ending = "[Chorus]\r\nF𝄪m\r\nThe final line stays as written."
+  let widget = "Powered By 10 Sec Synthetic clip NextStaySkip Ad\r\n\r\n" ++
+        "An invented headlineNOW\r\n PLAYINGAnother invented headlineNOW\r\n" ++
+        "PLAYING Arrow Left #1 Icon Created with Sketch. Arrow right #1 Icon Created with Sketch.\r\n"
+  let source = opening ++ widget ++ ending
+  let cleaned = opening ++ ending
+  import_text target (automatic_title ++ ".txt") source
+  imported ← stored target
+  Just automatic ← pure (find_song automatic_title imported)
+    | Nothing ⇒ fail_check "Automatic cleanup import did not save its song"
+  require "Imported chart removes only the complete synthetic advertisement"
+    (automatic.document.source ≟ cleaned)
+  require "Automatic cleanup retains the exact original in the durable library"
+    (original_chart automatic.identifier imported ≟ Just source)
+  ignore (remote target ["am", "force-stop", package_name])
+  start_application target
+  reopened ← stored target
+  require "Cleaned chart and its original survive process death"
+    (map (\song ⇒ song.document.source) (find_song automatic_title reopened) ≟ Just cleaned &&
+     original_chart automatic.identifier reopened ≟ Just source)
+  restore_view ← reveal_reader_control target "revert-original" 5
+  require "Revert original is visible after restart"
+    (isInfixOf "Revert original" restore_view)
+  click target "revert-original"
+  restored ← stored target
+  require "The actual Revert original control restores exact source bytes"
+    (map (\song ⇒ song.document.source) (find_song automatic_title restored) ≟ Just source &&
+     original_chart automatic.identifier restored ≟ Just source)
+
+  click target "settings"
+  click target "auto-cleanup"
+  disabled ← stored target
+  require "The actual automatic-cleanup control persists off" (not disabled.auto_cleanup)
+  ignore (remote target ["am", "force-stop", package_name])
+  start_application target
+  disabled_reopened ← stored target
+  require "Automatic cleanup stays off after process death" (not disabled_reopened.auto_cleanup)
+  import_text target (manual_title ++ ".txt") source
+  uncleaned ← stored target
+  Just manual ← pure (find_song manual_title uncleaned)
+    | Nothing ⇒ fail_check "Import with automatic cleanup off did not save its song"
+  require "Automatic cleanup off preserves the entire imported source"
+    (manual.document.source ≟ source && isNothing (original_chart manual.identifier uncleaned))
+  ignore (reveal_reader_control target "clean-up" 5)
+  click target "clean-up"
+  manually_cleaned ← stored target
+  require "Manual Clean up remains available while automatic cleanup is off"
+    (not manually_cleaned.auto_cleanup &&
+     map (\song ⇒ song.document.source) (find_song manual_title manually_cleaned) ≟ Just cleaned &&
+     original_chart manual.identifier manually_cleaned ≟ Just source)
+  ignore (reveal_reader_control target "revert-original" 5)
+  click target "revert-original"
+  manually_restored ← stored target
+  require "Manual cleanup also reverts to the exact original"
+    (map (\song ⇒ song.document.source) (find_song manual_title manually_restored) ≟ Just source)
+  require "Cleanup and reverting preserve all preexisting song sources"
+    (all (\song ⇒ map (\found ⇒ (found.document.title, found.document.source))
+       (find (\found ⇒ found.identifier ≟ song.identifier) manually_restored.songs) ≟
+         Just (song.document.title, song.document.source)) before.songs)
+  require "Cleanup and reverting preserve every existing setlist"
+    (map (\list ⇒ (list.name, list.song_identifiers)) manually_restored.setlists ≟
+     map (\list ⇒ (list.name, list.song_identifiers)) before.setlists)
+  click target "settings"
+  click target "auto-cleanup"
+  enabled ← stored target
+  require "The automatic-cleanup setting can be restored on" enabled.auto_cleanup
 
 accept : Target → Text → Text → Text → Text → Text → Text → IO ()
 accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
@@ -372,6 +625,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
+  timing_pid ← remote target ["pidof", package_name]
+  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
+  before_steps ← remote target timing_arguments
   ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
@@ -380,6 +636,19 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "up"
   click target "down"
   zero_view ← ui target
+  timing_log ← remote target timing_arguments
+  retain "android-interaction-latency.log" timing_log
+  require "The timing log still contains the start of the semitone trial"
+    (isPrefixOf before_steps timing_log)
+  let step_log = pack (drop (length (unpack before_steps)) (unpack timing_log))
+  retain "android-semitone-window.log" step_log
+  require "Installed semitone operations emit managed, presentation and event timings"
+    (isInfixOf "EVENT_LATENCY event=up" step_log &&
+     isInfixOf "EVENT_LATENCY event=down" step_log &&
+     log_count "IDRIC_REQUEST code=j " step_log ≟ 26 &&
+     log_count "IDRIC_REQUEST code=b " step_log ≟ 0 &&
+     log_count "IDRIC_REQUEST code=c " step_log ≟ 0 &&
+     isInfixOf "VIEW_PRESENT elapsed_ms=" step_log)
   zero_state ← stored target
   require "Opposite installed steps restore display and preserve source"
     (zero_state.transpose_semitones ≟ 0 &&
@@ -389,6 +658,12 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   displayed ← ui target
   require "Installed semitone button favors simple, chord-consistent spellings"
     (isInfixOf "D7♭9 F♯Δ7 B♭/D C♯ A" displayed && not (isInfixOf "♯♯" displayed))
+  require "The whole-song chord list starts collapsed"
+    (not (isInfixOf "content-desc=\"chord:" displayed))
+  click target "chord-changes"
+  expanded_chords ← ui target
+  require "Expanding Chord changes reveals the checked chord buttons"
+    (isInfixOf "content-desc=\"chord:A\"" expanded_chords)
   click target "chord:A"
   transposed_diagram ← ui target
   require "Transposed A-flat opens the sounding A fingering"
@@ -400,10 +675,20 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "down"
   click target "down"
   negative ← ui target
+  negative_state ← stored target
+  require "Negative semitone persists without a saved-state refusal"
+    (negative_state.transpose_semitones ≟ -1 &&
+     not (isInfixOf "Invalid stored reader state" negative) &&
+     not (isInfixOf "Invalid saved" negative))
   require "Installed negative semitone does not stack flats on A-flat"
     (isInfixOf "C7♭9 EΔ7 A♭/C B G" negative && not (isInfixOf "♭♭" negative))
   click target "down"
   two_down ← ui target
+  two_down_state ← stored target
+  require "Successive negative semitone persists without a saved-state refusal"
+    (two_down_state.transpose_semitones ≟ -2 &&
+     not (isInfixOf "Invalid stored reader state" two_down) &&
+     not (isInfixOf "Invalid saved" two_down))
   require "Second negative semitone re-spells the original A-flat as G-flat"
     (isInfixOf "G♭" two_down && not (isInfixOf "♭♭" two_down))
   click target "up"
@@ -430,6 +715,10 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   restored_log ← remote target ["logcat", "-d", "--pid", trim restored_pid, "-s", "ChordReader:I"]
   retain "android-restored.log" restored_log
   putStrLn restored_log
+  require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
+    (isInfixOf "DEX_LOAD cache=hit" restored_log)
+  require "Process restart renders one combined chart and one View while admitting saved state"
+    (single_startup_view restored_log)
   require "Restart restores the actual Android viewport after layout"
     (isInfixOf ("SCROLL_POSITION_APPLIED desired=" ++ show paused.scroll_position ++
       " actual=" ++ show paused.scroll_position) restored_log)
@@ -454,6 +743,10 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Declared key and original chart survive process death"
     (key_reopened.transpose_semitones ≟ 2 && isJust key_reopened.declared_key_change &&
      maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title key_reopened))
+  control_view ← ui target
+  case matching_rectangle "class" "android.widget.ScrollView" control_view of
+    Just bounds ⇒ swipe_chart target bounds False
+    Nothing ⇒ fail_check "Cannot scroll back to the capo controls"
   click target "capo-up"
   capo_view ← ui target
   require "Actual capo control composes the written key interval" (isInfixOf "D7♭9" capo_view &&
@@ -500,6 +793,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   wait_for_application target 5
   exported ← remote target ["cat", "/sdcard/Download/" ++ setlist_name ++ ".pl"]
   require "Document export keeps legacy .pl name and exact ordered bytes" (exported ≟ setlist_source)
+  grants_before_open ← remote target ["dumpsys", "activity", "-a", "permissions"]
+  let shared_evidence = "android-shared-" ++ nonce
+  retain (shared_evidence ++ "-before.permissions.txt") grants_before_open
   click target "library"
   click target "import"
   click target "choose-file"
@@ -511,8 +807,52 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "save"
   from_document ← stored target
   require "Document result callback saves another complete setlist" (length from_document.setlists ≟ S (length final.setlists))
+  Just second ← pure (find_song second_title from_document)
+    | Nothing ⇒ fail_check "The shared setlist's second song is missing before import"
+  -- Android file managers send one shared file through EXTRA_STREAM without
+  -- getData. An accompanying EXTRA_TEXT is a caption, not the attached file.
+  -- The picker above already authorized this exact URI. Shell SEND does not
+  -- grant extras on its own; never substitute a guessed provider alias.
+  grants_after_open ← remote target ["dumpsys", "activity", "-a", "permissions"]
+  retain (shared_evidence ++ "-after.permissions.txt") grants_after_open
+  Just shared_uri ← pure (shared_document_uri grants_before_open grants_after_open)
+    | Nothing ⇒ fail_check "The document picker did not identify one unambiguous readable URI grant"
+  before_shared_view ← ui target
+  require "The completed document import leaves its editor before the file share"
+    (not (isInfixOf "Setlist: one song title per line" before_shared_view))
+  shared_pid ← remote target ["pidof", package_name]
+  let shared_log_arguments = ["logcat", "-d", "-v", "threadtime", "--pid", trim shared_pid]
+  before_shared_log ← remote target shared_log_arguments
+  retain (shared_evidence ++ "-before.log") before_shared_log
+  (shared_output, shared_status) ← System.Escaped.run
+    ["timeout", "60", target.adb, "-s", target.serial, "shell", "-n",
+     (escapeCmd ["am", "start", "-a", "android.intent.action.SEND", "-t", "application/octet-stream",
+       "-n", activity_name, "--eu", "android.intent.extra.STREAM", shared_uri,
+       "--es", "android.intent.extra.TEXT", "A caption, not the attached setlist"] ++ " 2>&1")]
+  retain (shared_evidence ++ "-am.txt")
+    ("uri\t" ++ shared_uri ++ "\nexit\t" ++ show shared_status ++ "\n" ++ shared_output)
+  sleep 1
+  shared_log ← remote target shared_log_arguments
+  retain (shared_evidence ++ "-after.log") shared_log
+  require "The authorized EXTRA_STREAM-only intent is delivered" (shared_status ≟ 0)
+  wait_for_application target 5
+  shared_view ← ui target
+  retain (shared_evidence ++ "-ui.xml") shared_view
+  require "Shared file attachment selects the setlist importer"
+    (isInfixOf "Setlist: one song title per line" shared_view)
+  click target "save"
+  from_shared ← stored target
+  require "EXTRA_STREAM import preserves all repeated setlist entries"
+    (length from_shared.setlists ≟ S (length from_document.setlists) &&
+     map (\list ⇒ (list.name, list.song_identifiers))
+       (take (length from_document.setlists) from_shared.setlists) ≟
+         map (\list ⇒ (list.name, list.song_identifiers)) from_document.setlists &&
+     case drop (length from_document.setlists) from_shared.setlists of
+       [shared_list] ⇒ shared_list.song_identifiers ≟ [first.identifier, second.identifier, first.identifier]
+       _ ⇒ False)
   click target "library"
   click target ("open:" ++ first.identifier)
+  click target "chord-changes"
   click target "chord:C"
   if final.settings.instrument ≟ "Ukulele" then click target "instrument" else pure ()
   diagram ← ui target
@@ -541,6 +881,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   start_application target
   custom_reopened ← device target ["exec-out", "run-as", package_name, "cat", "files/custom-ukulele.crd"]
   require "Custom fingering survives process death" (custom_reopened ≟ custom_source)
+  click target "chord-changes"
   click target "chord:C"
   custom_view ← ui target
   require "Reopened custom fingering remains a usable diagram" (isInfixOf "C — Ukulele" custom_view &&
@@ -593,16 +934,21 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Missing IB search receiver retains ChordReader instead of external browser"
     (isInfixOf "IB search is unavailable" denied_search &&
      isInfixOf "package=\"org.isomorphisms.chordreader.dev\"" denied_search)
+  exercise_key_spelling_view target nonce
+  click target "library"
+  click target ("open:" ++ first.identifier)
+  exercise_fixed_semitones target
   application_pid ← remote target ["pidof", package_name]
   application_log ← remote target ["logcat", "-d", "--pid", trim application_pid, "-s", "ChordReader:I"]
-  require "Actual installed process uses checked parsing, chart spans, rendering and reader state"
+  require "Actual installed process uses checked parsing, combined chart/spans and reader state"
     (all (\operation ⇒ isInfixOf ("IDRIC_APPLICATION_EXECUTED command=" ++ operation) application_log)
-      ["p", "c", "b", "u", "v"])
+      ["p", "j", "u", "v"])
+  exercise_cleanup target nonce
   fingerprint ← remote target ["getprop", "ro.build.fingerprint"]
   apk_digest ← command ["sha256sum", apk]
   receipt ← writeFile "build/exec/android-emulator.receipt.tsv"
     ("runtime\tmanaged Idric music/chart/reader with Lua presentation and native JNI\nphysical_device\tNOT_VERIFIED\nserial\t" ++ target.serial ++
-     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
+     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nautomatic_cleanup_manual_cleanup_and_revert\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
   case receipt of
     Left problem ⇒ fail_check "Could not retain the Android acceptance receipt"
     Right () ⇒ putStrLn "PASS\tAndroid application acceptance; emulator evidence only"

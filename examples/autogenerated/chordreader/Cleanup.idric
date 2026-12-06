@@ -1,0 +1,114 @@
+module Cleanup
+
+import Data.Text
+import Decidable.Equality
+
+public export
+choice cleanup_part one_of
+  retained_text Text
+  video_widget Text
+
+part_source : cleanup_part → Text
+part_source (retained_text source) = source
+part_source (video_widget source) = source
+
+public export
+reassemble_source : List cleanup_part → Text
+reassemble_source parts = concat (map part_source parts)
+
+||| The evidence binds a cleanup plan to this exact source. It establishes
+||| lossless recovery, not whether an English sentence is a lyric.
+public export
+record CleanupPlan (source : Text) where
+  constructor Verified_cleanup
+  parts : List cleanup_part
+  0 preserves_source : reassemble_source parts = source
+
+public export
+restore_source : CleanupPlan source → Text
+restore_source plan = reassemble_source plan.parts
+
+public export
+0
+restores_exactly : (plan : CleanupPlan source) → restore_source plan = source
+restores_exactly plan = plan.preserves_source
+
+kept_source : cleanup_part → Text
+kept_source (retained_text source) = source
+kept_source (video_widget source) = ""
+
+public export
+cleaned_source : CleanupPlan source → Text
+cleaned_source plan = concat (map kept_source plan.parts)
+
+||| Preserve each line's actual ending, including CRLF and the absence of a
+||| final newline. Standalone CR is retained; an unrecognised layout stays put.
+source_lines : List Char → List Char → List Text
+source_lines reversed [] = if null reversed then [] else [pack (reverse reversed)]
+source_lines reversed ('\n' :: rest) =
+  pack (reverse ('\n' :: reversed)) :: source_lines [] rest
+source_lines reversed (character :: rest) = source_lines (character :: reversed) rest
+
+widget_header : Text → Bool
+widget_header line =
+  isPrefixOf "Powered By" (trim line) &&
+  isInfixOf "10 Sec" line && isInfixOf "NextStay" line
+
+widget_end : Text → Bool
+widget_end line = isPrefixOf "PLAYING" (trim line) &&
+  isInfixOf "Arrow Left #1 Icon" line && isInfixOf "Arrow right #1 Icon" line &&
+  isInfixOf "Created with Sketch." line
+
+||| Only the observed complete widget grammar is admitted. Encountering any
+||| intervening lyric, chord or section line aborts the whole candidate.
+widget_body : Number → Bool → Bool → List Text → List Text →
+              Maybe (Text, List Text)
+widget_body Z _ _ _ _ = Nothing
+widget_body (S budget) first_item another_item reversed [] = Nothing
+widget_body (S budget) first_item another_item reversed (line :: rest) =
+  let label = trim line
+  in if widget_end line then
+       if first_item && another_item
+         then Just (concat (reverse (line :: reversed)), rest)
+         else Nothing
+     else if label ≟ "" then widget_body budget first_item another_item (line :: reversed) rest
+     else if not first_item && isSuffixOf "NOW" label && not (isPrefixOf "PLAYING" label)
+       then widget_body budget True False (line :: reversed) rest
+     else if first_item && isPrefixOf "PLAYING" label && isSuffixOf "NOW" label
+       then widget_body budget True True (line :: reversed) rest
+     else Nothing
+
+cleanup_parts : Number → List Text → List cleanup_part
+cleanup_parts Z remaining = [retained_text (concat remaining)]
+cleanup_parts (S fuel) [] = []
+cleanup_parts (S fuel) (line :: rest) =
+  if widget_header line then
+    -- A widget is small. Bounded lookahead prevents a malformed header from
+    -- scanning an arbitrary songbook; larger unknown layouts remain intact.
+    case widget_body 64 False False [line] rest of
+      Just (widget, remaining) ⇒ video_widget widget :: cleanup_parts fuel remaining
+      Nothing ⇒ retained_text line :: cleanup_parts fuel rest
+  else retained_text line :: cleanup_parts fuel rest
+
+public export
+plan_cleanup : (source : Text) → Maybe (CleanupPlan source)
+plan_cleanup source =
+  let lines = source_lines [] (unpack source)
+      parts = cleanup_parts (length lines) lines
+  in case decEq (reassemble_source parts) source of
+    Yes exact ⇒ Just (Verified_cleanup parts exact)
+    No _ ⇒ Nothing
+
+public export
+clean_chart : Text → Text
+clean_chart source = case plan_cleanup source of
+  Just plan ⇒ cleaned_source plan
+  Nothing ⇒ source
+
+public export
+removed_widgets : CleanupPlan source → Number
+removed_widgets plan = length (filter is_widget plan.parts)
+  where
+    is_widget : cleanup_part → Bool
+    is_widget (retained_text _) = False
+    is_widget (video_widget _) = True

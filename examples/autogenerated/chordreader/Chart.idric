@@ -1,8 +1,10 @@
 module Chart
 
+import Data.List
 import Data.Text
 import Data.Maybe
 import Music
+import Key
 
 public export
 record SourcePosition where
@@ -36,48 +38,33 @@ advance_position position character = Source_position
 advance_text : SourcePosition → List Char → SourcePosition
 advance_text = foldl advance_position
 
-record SourceToken where
-  constructor Source_token
-  beginning : SourcePosition
-  ending : SourcePosition
-  characters : List Char
-
 ||| Brackets, bar lines and whitespace delimit chord candidates. Punctuation
 ||| inside a lyric word is retained; recognising a prefix must never eat lyrics.
 separator : Char → Bool
 separator character = isSpace character || elem character ['[', ']', '|']
 
-tokens : SourcePosition → SourcePosition → List Char → List Char → List SourceToken
-tokens position start reversed [] =
-  if null reversed then [] else [Source_token start position (reverse reversed)]
-tokens position start reversed (character :: rest) =
-  let next = advance_position position character
-  in if separator character
-       then if null reversed
-         then tokens next next [] rest
-         else Source_token start position (reverse reversed) :: tokens next next [] rest
-       else tokens next (if null reversed then position else start) (character :: reversed) rest
-
-read_token : SourceToken → Maybe PositionedChord
-read_token token = case parse_chord (pack token.characters) of
-  Left _ ⇒ Nothing
-  Right chord ⇒ Just (Positioned_chord token.beginning token.ending
-    (pack token.characters) chord)
+collect_token : SourcePosition → SourcePosition → List Char → List PositionedChord →
+                Maybe (List PositionedChord)
+collect_token start end_position [] found = Just found
+collect_token start end_position reversed found =
+  let spelling = pack (reverse reversed)
+  in case parse_chord spelling of
+    Left _ ⇒ Nothing
+    Right chord ⇒ Just (Positioned_chord start end_position spelling chord :: found)
 
 ||| A and Am are valid chords and English words. On an ordinary lyric line a
-||| bare token is ambiguous, so only a chord-only line or explicit [brackets]
-||| supplies enough context. We never guess from capitalization alone.
-record LineRecognition where
-  constructor Line_recognition
-  chords : List PositionedChord
-  ambiguous : Bool
-
-recognise_line : SourcePosition → List Char → LineRecognition
-recognise_line start characters =
-  let candidates = tokens start start [] characters
-      parsed = map read_token candidates
-      chord_line = not (null candidates) && all isJust parsed
-  in Line_recognition (if chord_line then mapMaybe id parsed else []) (not chord_line)
+||| bare token is ambiguous. The first invalid token rules out the whole line.
+chord_only_line : SourcePosition → SourcePosition → List Char → List PositionedChord →
+                  List Char → List PositionedChord
+chord_only_line position start reversed found [] =
+  maybe [] reverse (collect_token start position reversed found)
+chord_only_line position start reversed found (character :: rest) =
+  let next = advance_position position character
+  in if separator character
+       then case collect_token start position reversed found of
+         Nothing ⇒ []
+         Just chords ⇒ chord_only_line next next [] chords rest
+       else chord_only_line next start (character :: reversed) found rest
 
 bracketed : SourcePosition → Maybe (SourcePosition, List Char) → List Char → List PositionedChord
 bracketed position pending_bracket [] = []
@@ -99,26 +86,30 @@ bracketed position pending_bracket (character :: rest) =
     '\r' ⇒ bracketed next Nothing rest
     _ ⇒ bracketed next (map (\(start, reversed) ⇒ (start, character :: reversed)) pending_bracket) rest
 
+recognise_line : SourcePosition → List Char → List PositionedChord
+recognise_line start characters =
+  case chord_only_line start start [] [] characters of
+    [] ⇒ if elem '[' characters then bracketed start Nothing characters else []
+    -- A complete bracketed chord contains no token separator. On a chord-only
+    -- line it is therefore already present with its original text and offsets.
+    chords ⇒ chords
+
 line_chords : SourcePosition → SourcePosition → List Char → List Char → List PositionedChord
-line_chords position start reversed [] = (recognise_line start (reverse reversed)).chords
+line_chords position start reversed [] = recognise_line start (reverse reversed)
 line_chords position start reversed (character :: rest) =
   let next = advance_position position character
   in if character ≟ '\n' || character ≟ '\r'
-       then (recognise_line start (reverse reversed)).chords ++ line_chords next next [] rest
+       then recognise_line start (reverse reversed) ++ line_chords next next [] rest
        else line_chords next start (character :: reversed) rest
+
+recognise_characters : List Char → List PositionedChord
+recognise_characters characters =
+  let start = Source_position 0 0 0
+  in line_chords start start [] characters
 
 public export
 recognise_chart : Text → List PositionedChord
-recognise_chart source =
-  let start = Source_position 0 0 0
-      characters = unpack source
-      from_lines = line_chords start start [] characters
-      explicit = bracketed start Nothing characters
-      all = from_lines ++ filter
-        (\candidate ⇒ not (any
-          (\existing ⇒ existing.beginning.scalar_offset ≟ candidate.beginning.scalar_offset)
-          from_lines)) explicit
-  in sortBy (\left, right ⇒ compare left.beginning.scalar_offset right.beginning.scalar_offset) all
+recognise_chart source = recognise_characters (unpack source)
 
 replace_spans : Number → List Char → List PositionedChord → WrittenInterval → Text
 replace_spans offset remaining [] interval = pack remaining
@@ -137,20 +128,159 @@ render_transposition interval source =
 
 ||| Ordinary semitone/capo display is computed afresh from original chart
 ||| chords, never from a previous displayed spelling.
-replace_chromatic_spans : Number → List Char → List PositionedChord → Integer → Text
-replace_chromatic_spans offset remaining [] semitones = pack remaining
-replace_chromatic_spans offset remaining (positioned :: rest) semitones =
+||| Within one render, reuse up to 16 spellings keyed by the exact source
+||| token. Every occurrence shares the same shift, and offsets stay per span.
+replace_chromatic_spans : Number → List Char → List PositionedChord → Integer →
+                          List (Text, Text) → Text
+replace_chromatic_spans offset remaining [] semitones spellings = pack remaining
+replace_chromatic_spans offset remaining (positioned :: rest) semitones spellings =
   let prefix_length = minus positioned.beginning.scalar_offset offset
       chord_length = minus positioned.ending.scalar_offset positioned.beginning.scalar_offset
       prefix = take prefix_length remaining
       after = drop (prefix_length + chord_length) remaining
-  in pack prefix ++ print_chord (transpose_chromatic_chord semitones positioned.chord) ++
-     replace_chromatic_spans positioned.ending.scalar_offset after rest semitones
+      original = positioned.original
+      (replacement, next_spellings) = case Data.List.lookup original spellings of
+        Just spelling ⇒ (spelling, spellings)
+        Nothing ⇒
+          let spelling = print_chord (transpose_chromatic_chord semitones positioned.chord)
+          in (spelling, (original, spelling) :: take 15 spellings)
+  in pack prefix ++ replacement ++
+     replace_chromatic_spans positioned.ending.scalar_offset after rest semitones next_spellings
 
 public export
 render_chromatic : Integer → Text → Text
 render_chromatic semitones source =
-  replace_chromatic_spans 0 (unpack source) (recognise_chart source) semitones
+  replace_chromatic_spans 0 (unpack source) (recognise_chart source) semitones []
+
+||| Only an explicit user-selected key enables this display suggestion. The
+||| source text is immutable: no rewrite is saved or sent to share/export.
+||| The key's diatonic pitch classes suggest root *names*, not harmonic function.
+||| Slash basses are deliberately not respelled without additional evidence.
+replace_key_spans : Number → List Char → List PositionedChord → WrittenKey → Text
+replace_key_spans offset remaining [] key = pack remaining
+replace_key_spans offset remaining (positioned :: rest) key =
+  let prefix_length = minus positioned.beginning.scalar_offset offset
+      chord_length = minus positioned.ending.scalar_offset positioned.beginning.scalar_offset
+      prefix = take prefix_length remaining
+      after = drop (prefix_length + chord_length) remaining
+      spelling = case preferred_key_root key positioned.chord.root of
+        Nothing ⇒ positioned.original
+        Just note ⇒ if print_note note ≟ print_note positioned.chord.root
+          then positioned.original
+          else replace_root_spelling note positioned.original
+  in pack prefix ++ spelling ++
+     replace_key_spans positioned.ending.scalar_offset after rest key
+
+public export
+render_key_spelling : WrittenKey → Text → Text
+render_key_spelling key source =
+  replace_key_spans 0 (unpack source) (recognise_chart source) key
+
+||| Displayed text and its checked spans are one result. Positions belong to
+||| this text, not the immutable chart from which it was rendered.
+public export
+record RenderedChart where
+  constructor Rendered_chart
+  text : Text
+  chords : List PositionedChord
+
+choice chart_rendering one_of
+  chromatic_display Integer
+  written_display WrittenInterval Number
+  key_display WrittenKey
+
+record RenderedToken where
+  constructor Rendered_token
+  spelling : Text
+  parsed : WrittenChord
+
+replacement_text : chart_rendering → PositionedChord → Either Text Text
+replacement_text (chromatic_display semitones) located =
+  Right (print_chord (transpose_chromatic_chord semitones located.chord))
+replacement_text (written_display interval capo) located =
+  let written = print_chord (transpose_chord interval located.chord)
+  in if capo ≟ 0 then Right written else do
+    -- The old written-then-capo path parses the intermediate printed symbol.
+    -- Retain that normalization before its chromatic movement.
+    intermediate ← parse_chord written
+    Right (print_chord (transpose_chromatic_chord (negate (cast capo)) intermediate))
+replacement_text (key_display key) located =
+  Right (case preferred_key_root key located.chord.root of
+    Nothing ⇒ located.original
+    Just note ⇒ if print_note note ≟ print_note located.chord.root
+      then located.original else replace_root_spelling note located.original)
+
+replacement_token : chart_rendering → PositionedChord → Either Text RenderedToken
+replacement_token rendering located = do
+  spelling ← replacement_text rendering located
+  -- Position rows describe what the displayed spelling means to the maintained
+  -- parser, including its canonicalization of equivalent chord structures.
+  parsed ← parse_chord spelling
+  Right (Rendered_token spelling parsed)
+
+cached_token : chart_rendering → PositionedChord → List (Text, RenderedToken) →
+               Either Text (RenderedToken, List (Text, RenderedToken))
+cached_token rendering located spellings = case Data.List.lookup located.original spellings of
+  Just cached ⇒ Right (cached, spellings)
+  Nothing ⇒ case replacement_token rendering located of
+    Left problem ⇒ Left problem
+    Right token ⇒ Right (token, (located.original, token) :: take 15 spellings)
+
+record RenderProgress where
+  constructor Render_progress
+  source_offset : Number
+  displayed_offset : SourcePosition
+  reversed_characters : List Char
+  reversed_chords : List PositionedChord
+  spellings : List (Text, RenderedToken)
+
+replace_view : chart_rendering → List Char → List PositionedChord → RenderProgress →
+               Either Text RenderedChart
+replace_view rendering remaining [] progress =
+  Right (Rendered_chart
+    (pack (reverseOnto remaining progress.reversed_characters))
+    (reverse progress.reversed_chords))
+replace_view rendering remaining (located :: rest) progress =
+  let prefix_length = minus located.beginning.scalar_offset progress.source_offset
+      chord_length = minus located.ending.scalar_offset located.beginning.scalar_offset
+      (prefix, from_chord) = splitAt prefix_length remaining
+      after = drop chord_length from_chord
+      beginning = advance_text progress.displayed_offset prefix
+  -- Keep recursion outside an Either-bind closure. The managed backend must
+  -- see this call in its checked recursive group, rather than grow the Android
+  -- call stack once for every chord in the chart.
+  in case cached_token rendering located progress.spellings of
+    Left problem ⇒ Left problem
+    Right (token, spellings) ⇒
+      let replacement = unpack token.spelling
+          ending = advance_text beginning replacement
+          displayed = Positioned_chord beginning ending token.spelling token.parsed
+          -- Prepend only newly copied characters. One final pack assembles the
+          -- chart without repeatedly copying the accumulated rendered prefix.
+          reversed = reverseOnto (reverseOnto progress.reversed_characters prefix) replacement
+          next = Render_progress located.ending.scalar_offset ending reversed
+            (displayed :: progress.reversed_chords) spellings
+      in replace_view rendering after rest next
+
+render_chart_view : chart_rendering → Text → Either Text RenderedChart
+render_chart_view rendering source =
+  let characters = unpack source
+      initial = Render_progress 0 (Source_position 0 0 0) [] [] []
+  in replace_view rendering characters (recognise_characters characters) initial
+
+||| Recognize original tokens once, reusing their musical meaning while
+||| measuring the exact displayed spellings in all three position units.
+public export
+render_chromatic_view : Integer → Text → Either Text RenderedChart
+render_chromatic_view semitones = render_chart_view (chromatic_display semitones)
+
+public export
+render_transposition_view : WrittenInterval → Number → Text → Either Text RenderedChart
+render_transposition_view interval capo = render_chart_view (written_display interval capo)
+
+public export
+render_key_view : WrittenKey → Text → Either Text RenderedChart
+render_key_view key = render_chart_view (key_display key)
 
 ||| Source preservation is separate from canonical rendering. Saving an unedited
 ||| chart writes this original text; merely highlighting/transposing changes none
