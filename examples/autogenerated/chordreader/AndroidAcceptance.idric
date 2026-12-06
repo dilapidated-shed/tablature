@@ -59,20 +59,25 @@ attribute : Text → Text → Maybe Text
 attribute name node = map (\characters ⇒ pack (takeWhile (/= '"') characters))
   (after (unpack (name ++ "=\"")) (unpack node))
 
-coordinates : Text → Maybe (Integer, Integer)
-coordinates bounds =
+rectangle : Text → Maybe (Integer, Integer, Integer, Integer)
+rectangle bounds =
   let groups : List Text = filter (\part ⇒ length (unpack part) > 0)
         (forget (Data.Text.split (\character ⇒ character < '0' || character > '9') bounds))
   in case the (Maybe (List Integer)) (traverse (parsePositive {a=Integer}) groups) of
     Just [left, top, right, bottom] ⇒
-      if right > left && bottom > top then Just ((left + right) `div` 2, (top + bottom) `div` 2) else Nothing
+      if right > left && bottom > top then Just (left, top, right, bottom) else Nothing
     _ ⇒ Nothing
+
+matching_rectangle : Text → Text → Text → Maybe (Integer, Integer, Integer, Integer)
+matching_rectangle field value xml = do
+  node ← find (\node ⇒ attribute field node ≟ Just value) (forget (Data.Text.split (== '<') xml))
+  bounds ← attribute "bounds" node
+  rectangle bounds
 
 matching_position : Text → Text → Text → Maybe (Integer, Integer)
 matching_position field value xml = do
-  node ← find (\node ⇒ attribute field node ≟ Just value) (forget (Data.Text.split (== '<') xml))
-  bounds ← attribute "bounds" node
-  coordinates bounds
+  (left, top, right, bottom) ← matching_rectangle field value xml
+  pure ((left + right) `div` 2, (top + bottom) `div` 2)
 
 button_position : Text → Text → Maybe (Integer, Integer)
 button_position = matching_position "content-desc"
@@ -187,6 +192,45 @@ import_text target name source = do
 
 find_song : Text → ReaderState → Maybe Song
 find_song title library = find (\song ⇒ song.document.title ≟ title) library.songs
+
+swipe_chart : Target → (Integer, Integer, Integer, Integer) → Bool → IO ()
+swipe_chart target (left, top, right, bottom) toward_end = do
+  let x = (left + right) `div` 2
+  let quarter = (bottom - top) `div` 4
+  let upper = top + quarter
+  let lower = bottom - quarter
+  let start : Integer = if toward_end then lower else upper
+  let finish : Integer = if toward_end then upper else lower
+  ignore (remote target ["input", "swipe", show x, show start, show x, show finish, "500"])
+
+exercise_fixed_semitones : Target → IO ()
+exercise_fixed_semitones target = do
+  before ← stored target
+  original_view ← ui target
+  case (matching_rectangle "class" "android.widget.ScrollView" original_view,
+        button_position "up" original_view, button_position "down" original_view) of
+    (Just bounds@(_, top, _, bottom), Just (up_x, up_y), Just (down_x, down_y)) ⇒ do
+      let quarter = (bottom - top) `div` 4
+      swipe_chart target bounds True
+      scrolled_view ← ui target
+      require "Both semitone controls stay above the chart at their original coordinates after a swipe"
+        (up_y < top && down_y < top &&
+         button_position "up" scrolled_view ≟ Just (up_x, up_y) &&
+         button_position "down" scrolled_view ≟ Just (down_x, down_y))
+      click target "up"
+      raised_view ← ui target
+      raised ← stored target
+      require "The fixed raise control transposes from a substantially scrolled position"
+        (raised.transpose_semitones ≟ before.transpose_semitones + 1 &&
+         raised.scroll_position > before.scroll_position + cast quarter &&
+         button_position "down" raised_view ≟ Just (down_x, down_y))
+      click target "down"
+      ignore (ui target)
+      restored ← stored target
+      require "The fixed lower control restores the key and keeps the scrolled chart position"
+        (restored.transpose_semitones ≟ before.transpose_semitones &&
+         restored.scroll_position ≟ raised.scroll_position)
+    _ ⇒ fail_check "Reader viewport and both semitone controls must be visible before scrolling"
 
 ||| Check the *installed* Android screen, current checked state, and fresh app
 ||| epoch. The original song bytes must never be rewritten by a display option.
@@ -334,12 +378,41 @@ exercise_removal target nonce first_title original = do
      map (\song ⇒ (song.identifier, song.document.source)) list_removed.songs ≟
       map (\song ⇒ (song.identifier, song.document.source)) original.songs)
 
+log_count : Text → Text → Number
+log_count marker log = length (filter (isInfixOf marker) (lines log))
+
+||| The input is already scoped to the newly started application process.
+||| These are synchronous work counts, not first-frame timing assertions.
+single_startup_view : Text → Bool
+single_startup_view log =
+  log_count "IDRIC_REQUEST code=j " log ≟ 1 &&
+  log_count "IDRIC_REQUEST code=v " log ≟ 1 &&
+  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 1 &&
+  log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
+  log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
+  log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
+  log_count "IDRIC_REQUEST code=c " log ≟ 0 &&
+  not (isInfixOf "success=0" log)
+
 self_test : IO ()
 self_test = do
   require "XML target bounds" (button_position "save"
     "<node content-desc=\"other\" bounds=\"[0,0][40,40]\"/><node content-desc=\"save\" bounds=\"[10,20][70,60]\"/>" ≟ Just (40, 40))
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
+  let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
+      view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
+      startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
+      resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
+      good = chart ++ view ++ startup ++ validation ++ resumed
+  require "One checked startup View is accepted" (single_startup_view good)
+  require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
+  require "Skipped startup admission is rejected"
+    (not (single_startup_view (chart ++ view ++ startup ++ resumed)))
+  require "Repeated recognition is rejected"
+    (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
+  require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
 
 accept : Target → Text → Text → Text → Text → Text → Text → IO ()
 accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
@@ -407,6 +480,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
+  timing_pid ← remote target ["pidof", package_name]
+  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
+  before_steps ← remote target timing_arguments
   ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
@@ -415,6 +491,19 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "up"
   click target "down"
   zero_view ← ui target
+  timing_log ← remote target timing_arguments
+  retain "android-interaction-latency.log" timing_log
+  require "The timing log still contains the start of the semitone trial"
+    (isPrefixOf before_steps timing_log)
+  let step_log = pack (drop (length (unpack before_steps)) (unpack timing_log))
+  retain "android-semitone-window.log" step_log
+  require "Installed semitone operations emit managed, presentation and event timings"
+    (isInfixOf "EVENT_LATENCY event=up" step_log &&
+     isInfixOf "EVENT_LATENCY event=down" step_log &&
+     log_count "IDRIC_REQUEST code=j " step_log ≟ 26 &&
+     log_count "IDRIC_REQUEST code=b " step_log ≟ 0 &&
+     log_count "IDRIC_REQUEST code=c " step_log ≟ 0 &&
+     isInfixOf "VIEW_PRESENT elapsed_ms=" step_log)
   zero_state ← stored target
   require "Opposite installed steps restore display and preserve source"
     (zero_state.transpose_semitones ≟ 0 &&
@@ -435,10 +524,20 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "down"
   click target "down"
   negative ← ui target
+  negative_state ← stored target
+  require "Negative semitone persists without a saved-state refusal"
+    (negative_state.transpose_semitones ≟ -1 &&
+     not (isInfixOf "Invalid stored reader state" negative) &&
+     not (isInfixOf "Invalid saved" negative))
   require "Installed negative semitone does not stack flats on A-flat"
     (isInfixOf "C7♭9 EΔ7 A♭/C B G" negative && not (isInfixOf "♭♭" negative))
   click target "down"
   two_down ← ui target
+  two_down_state ← stored target
+  require "Successive negative semitone persists without a saved-state refusal"
+    (two_down_state.transpose_semitones ≟ -2 &&
+     not (isInfixOf "Invalid stored reader state" two_down) &&
+     not (isInfixOf "Invalid saved" two_down))
   require "Second negative semitone re-spells the original A-flat as G-flat"
     (isInfixOf "G♭" two_down && not (isInfixOf "♭♭" two_down))
   click target "up"
@@ -465,6 +564,10 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   restored_log ← remote target ["logcat", "-d", "--pid", trim restored_pid, "-s", "ChordReader:I"]
   retain "android-restored.log" restored_log
   putStrLn restored_log
+  require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
+    (isInfixOf "DEX_LOAD cache=hit" restored_log)
+  require "Process restart renders one combined chart and one View while admitting saved state"
+    (single_startup_view restored_log)
   require "Restart restores the actual Android viewport after layout"
     (isInfixOf ("SCROLL_POSITION_APPLIED desired=" ++ show paused.scroll_position ++
       " actual=" ++ show paused.scroll_position) restored_log)
@@ -489,6 +592,10 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Declared key and original chart survive process death"
     (key_reopened.transpose_semitones ≟ 2 && isJust key_reopened.declared_key_change &&
      maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title key_reopened))
+  control_view ← ui target
+  case matching_rectangle "class" "android.widget.ScrollView" control_view of
+    Just bounds ⇒ swipe_chart target bounds False
+    Nothing ⇒ fail_check "Cannot scroll back to the capo controls"
   click target "capo-up"
   capo_view ← ui target
   require "Actual capo control composes the written key interval" (isInfixOf "D7♭9" capo_view &&
@@ -629,16 +736,19 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     (isInfixOf "IB search is unavailable" denied_search &&
      isInfixOf "package=\"org.isomorphisms.chordreader.dev\"" denied_search)
   exercise_key_spelling_view target nonce
+  click target "library"
+  click target ("open:" ++ first.identifier)
+  exercise_fixed_semitones target
   application_pid ← remote target ["pidof", package_name]
   application_log ← remote target ["logcat", "-d", "--pid", trim application_pid, "-s", "ChordReader:I"]
-  require "Actual installed process uses checked parsing, chart spans, rendering and reader state"
+  require "Actual installed process uses checked parsing, combined chart/spans and reader state"
     (all (\operation ⇒ isInfixOf ("IDRIC_APPLICATION_EXECUTED command=" ++ operation) application_log)
-      ["p", "c", "b", "u", "v"])
+      ["p", "j", "u", "v"])
   fingerprint ← remote target ["getprop", "ro.build.fingerprint"]
   apk_digest ← command ["sha256sum", apk]
   receipt ← writeFile "build/exec/android-emulator.receipt.tsv"
     ("runtime\tmanaged Idric music/chart/reader with Lua presentation and native JNI\nphysical_device\tNOT_VERIFIED\nserial\t" ++ target.serial ++
-     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
+     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
   case receipt of
     Left problem ⇒ fail_check "Could not retain the Android acceptance receipt"
     Right () ⇒ putStrLn "PASS\tAndroid application acceptance; emulator evidence only"

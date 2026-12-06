@@ -1,0 +1,23 @@
+module CheckedRequest
+
+import Data.Text
+import ManagedCore
+import System
+import System.File
+
+-- External file I/O is the effectful host boundary. Reader requests stay pure.
+%default covering
+
+main : IO ()
+main = do
+  arguments ← getArgs
+  case arguments of
+    [_, request_path] ⇒ do
+      Right request ← readFile request_path
+        | Left problem ⇒ do
+            putStrLn ("Could not read the checked-reader request: " ++ show problem)
+            exitFailure
+      putStr (application_request request)
+    _ ⇒ do
+      putStrLn "usage: checked-request INPUT_FILE"
+      exitFailure

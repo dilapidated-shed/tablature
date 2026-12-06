@@ -124,6 +124,9 @@ local function new(platform)
   music.use_idric(platform.pitch_up,platform.pitch_down,platform.accidental_symbol,platform.application_request)
   local state={songs={},setlists={},size=20,speed=24,instrument="Guitar"}
   local raw=platform.read("library.txt")
+  -- A decoded external or startup snapshot is checked once before short-circuiting.
+  local raw_checked=false
+  local checked_transition=nil
   local locked,notice=false,""
   if raw then
     local passed,loaded=pcall(decode,raw)
@@ -138,6 +141,9 @@ local function new(platform)
   local shift,capo,scrolling,scroll,remainder=session.shift or 0,session.capo or 0,false,session.scroll or 0,0
   local draft_title,draft_body,editing_id="","",nil
   local selected_chord,variation=nil,1
+  -- Render results are owned by checked Idriç; this only caches their transport.
+  local cached_chart=nil
+  local presentation_ready=false
   local pending_song_delete,pending_setlist_delete=nil,nil
   local pending_setlist_delete_name=nil
   local dictionaries,custom={},{}
@@ -177,6 +183,11 @@ local function new(platform)
     for _,song in ipairs(state.songs) do if song.id == id then return song end end
   end
   local function selected_song() return song_by_id(selected) end
+  local function viewport_position()
+    -- Android top-edge overscroll is transient presentation state. The checked
+    -- reader stores a nonnegative document position, not that edge displacement.
+    return math.max(0,platform.scroll_position())
+  end
   local function capture_session()
     local screens={library="song_library",reader="reading_song",diagram="reading_song",settings="preferences",
       setlists="setlist_library",setlist="setlist_library",["setlist-edit"]="setlist_library",custom="reading_song",
@@ -191,7 +202,9 @@ local function new(platform)
       field(first or "")..field(second or "")..field(third or "")))
     assert(reply:sub(1,1) == "0" or reply:sub(1,1) == "1","Invalid checked reader reply")
     if reply:sub(1,1) == "0" then notice=reply:sub(2); return false end
-    state=decode(reply:sub(2))
+    local encoded=reply:sub(2)
+    state=decode(encoded)
+    checked_transition=encoded
     local session=assert(state.session,"Checked reader omitted its session")
     selected=session.id ~= "" and session.id or nil
     shift,capo,scroll=session.shift,session.capo,session.scroll
@@ -201,14 +214,18 @@ local function new(platform)
     if locked then return false end
     capture_session()
     local encoded=encode(state)
-    if platform.application_request then
+    if raw_checked and encoded == raw then return true end
+    -- A successful checked transition already validated and encoded its output.
+    -- A Lua-side change to any persisted field still requires validation.
+    if platform.application_request and encoded ~= checked_transition then
       local checked=assert(platform.application_request("v"..encoded))
       if checked:sub(1,1) ~= "1" then notice=checked:sub(2); return false end
       encoded=checked:sub(2)
     end
-    if encoded == raw then return true end
+    if encoded == raw then raw_checked=true; return true end
     if not platform.write("library.txt",encoded) then notice="Saving failed; existing data was retained"; return false end
     raw=encoded
+    raw_checked=true
     return true
   end
   local function dictionary()
@@ -278,6 +295,7 @@ local function new(platform)
   end
   local function add(actions,id,label) actions[#actions+1]={id=id,label=label} end
   local function present()
+    presentation_ready=false
     local model={title="ChordReader",notice=notice,body="",size=state.size,actions={}}
     local actions=model.actions
     if locked then model.body=notice; platform.present(model); return end
@@ -300,32 +318,58 @@ local function new(platform)
           " (original source retained)"
       end
       add(actions,"scroll",scrolling and "Pause" or "Auto scroll"); add(actions,"slower","Slower"); add(actions,"faster","Faster")
-      model.fixed_actions=#actions
       add(actions,"down","− semitone"); add(actions,"up","+ semitone"); add(actions,"edit","Edit")
+      model.fixed_actions=#actions
       add(actions,"written-key","Transpose by key")
       add(actions,"display-key","Prefer key spellings")
       if state.display_key then add(actions,"clear-display-key","Original spellings") end
       add(actions,"capo-down","Capo −"); add(actions,"capo-up","Capo +"); add(actions,"share","Share")
       add(actions,"export","Save file")
       if platform.application_request then add(actions,"delete-song","Delete song") end
-      if platform.application_request then
-        capture_session()
-        local reply=assert(platform.application_request("b"..encode(state)))
-        assert(reply:sub(1,1) == "1",reply:sub(2))
-        model.body=reply:sub(2)
-      else
-        local interval=state.key_interval or music.interval(shift)
-        local capo_interval=music.interval(-capo)
-        model.body=music.render(song.source,{letters=interval.letters+capo_interval.letters,
-          semitones=interval.semitones-capo})
+      -- These are the exact reader_text dependencies: selected source, chromatic
+      -- shift, capo, written interval and optional display key. Size, speed,
+      -- viewport and navigation do not change the checked rendered chart.
+      local key_interval=state.key_interval
+      local interval_key=key_interval and (field(tostring(key_interval.letters))..
+        field(tostring(key_interval.semitones))..
+        field(key_interval.source_key and music.print_key(key_interval.source_key) or "")..
+        field(key_interval.destination_key and music.print_key(key_interval.destination_key) or "")) or ""
+      local display_key=state.display_key and music.print_key(state.display_key) or ""
+      -- Compare the immutable source rather than allocate a chart-sized cache key.
+      if not cached_chart or cached_chart.song_id ~= song.id or
+        cached_chart.song_source ~= song.source or cached_chart.shift ~= shift or
+        cached_chart.capo ~= capo or cached_chart.interval_key ~= interval_key or
+        cached_chart.display_key ~= display_key then
+        local body,recognised
+        if platform.application_request then
+          capture_session()
+          -- The checked renderer only reads the selected chart and its reader
+          -- state. Leave other chart sources and setlists out of this request.
+          local render_state={songs={song},setlists={},size=state.size,speed=state.speed,
+            instrument=state.instrument,session=state.session,key_interval=key_interval,
+            display_key=state.display_key}
+          local checked=music.reader_view(encode(render_state))
+          body,recognised=checked.text,checked.spans
+        else
+          local interval=state.key_interval or music.interval(shift)
+          local capo_interval=music.interval(-capo)
+          body=music.render(song.source,{letters=interval.letters+capo_interval.letters,
+            semitones=interval.semitones-capo})
+          recognised=music.recognise(body)
+        end
+        local spans,chords,seen={},{},{}
+        for _,located in ipairs(recognised) do
+          spans[#spans+1]={located.beginning.units,located.ending.units}
+          local spelling=music.print(located.chord)
+          if not seen[spelling] then chords[#chords+1]=spelling; seen[spelling]=true end
+        end
+        cached_chart={song_id=song.id,song_source=song.source,shift=shift,capo=capo,
+          interval_key=interval_key,display_key=display_key,
+          body=body,spans=spans,chords=chords}
       end
-      model.spans={}
-      local seen={}
-      for _,located in ipairs(music.recognise(model.body)) do
-        model.spans[#model.spans+1]={located.beginning.units,located.ending.units}
-        local spelling=music.print(located.chord)
-        if not seen[spelling] then add(actions,"chord:"..spelling,spelling); seen[spelling]=true end
-      end
+      model.body=cached_chart.body
+      model.spans=cached_chart.spans
+      for _,spelling in ipairs(cached_chart.chords) do add(actions,"chord:"..spelling,spelling) end
     elseif mode == "edit" or mode == "import" or mode == "setlist-edit" or mode == "custom" or mode == "written-key" or mode == "display-key" then
       model.editable=true; model.edit_title=draft_title; model.body=draft_body
       model.title=mode == "display-key" and "Display key above (e.g. D major); original chart unchanged" or
@@ -380,14 +424,18 @@ local function new(platform)
     end
     platform.present(model)
     if mode == "reader" then platform.scroll(scroll) end
+    presentation_ready=true
   end
   local function start_edit(target,title,body,id)
     scrolling=false; mode=target; draft_title=title or ""; draft_body=body or ""; editing_id=id
   end
   local function event(id,title,body)
     if locked then return end
+    local resume_ready=id == "resume" and presentation_ready
+    local previous_notice=notice
+    if id ~= "suspend" then presentation_ready=false end
     if id ~= "resume" and id ~= "suspend" then notice="" end
-    if mode == "reader" then scroll=platform.scroll_position() end
+    if mode == "reader" then scroll=viewport_position() end
     if id ~= "downloaded" and id ~= "download_failed" and id ~= "incoming" and id ~= "resume" and
       id ~= "exported" and id ~= "export_failed" and id ~= "import_failed" and
       (mode == "edit" or mode == "import" or mode == "setlist-edit" or mode == "custom" or mode == "written-key" or mode == "display-key") then
@@ -496,13 +544,13 @@ local function new(platform)
         notice="IB search is unavailable on this phone; no external browser was opened"
       end
     elseif id == "up" or id == "down" or id == "capo-up" or id == "capo-down" then
-      scroll=platform.scroll_position()
+      scroll=viewport_position()
       if platform.application_request then transition(id)
       elseif id == "up" then shift=shift+1; state.key_interval=nil
       elseif id == "down" then shift=shift-1; state.key_interval=nil
       elseif id == "capo-up" then capo=capo+1
       else capo=math.max(0,capo-1) end
-    elseif id == "scroll" then scrolling=not scrolling; scroll=platform.scroll_position()
+    elseif id == "scroll" then scrolling=not scrolling; scroll=viewport_position()
     elseif id == "slower" or id == "faster" then
       local speed=math.max(0,state.speed+(id == "slower" and -4 or 4))
       if platform.application_request then transition("speed",tostring(speed)) else state.speed=speed end
@@ -557,6 +605,7 @@ local function new(platform)
     elseif id == "back-reader" then mode="reader"
     elseif id == "resume" then
       local latest=platform.read("library.txt")
+      if latest ~= raw then resume_ready=false end
       if latest and latest ~= raw then
         local valid,loaded=pcall(decode,latest)
         if valid then
@@ -564,11 +613,24 @@ local function new(platform)
           state.size=loaded.size; state.speed=loaded.speed; state.instrument=loaded.instrument
           state.display_key=loaded.display_key
           raw=latest
+          raw_checked=false
+          checked_transition=nil
           if selected and not selected_song() then selected=nil; mode="library"; scrolling=false end
         else locked=true; notice="Stored library changed to an unreadable format; its bytes were preserved"; present(); return end
       end
-    elseif id == "suspend" then scrolling=false; save(); return end
-    save()
+    elseif id == "suspend" then
+      if scrolling then presentation_ready=false end
+      scrolling=false
+      if not save() then presentation_ready=false end
+      return
+    end
+    local saved=save()
+    -- Initial resume still admits the restored snapshot, and failed rendering
+    -- still retries. An unchanged, complete screen needs no second View tree.
+    if id == "resume" and resume_ready and saved and notice == previous_notice then
+      presentation_ready=true
+      return
+    end
     present()
   end
   local function tick(elapsed)
@@ -584,7 +646,7 @@ local function new(platform)
         local total=elapsed*state.speed+remainder
         remainder=total%1000; distance=math.floor(total/1000)
       end
-      scroll=platform.scroll_position()+distance
+      scroll=viewport_position()+distance
       platform.scroll(scroll)
     end
   end

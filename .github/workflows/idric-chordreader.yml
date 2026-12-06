@@ -159,7 +159,7 @@ jobs:
       - name: Verify exact accepted baseline APK bytes
         run: sha256sum -c ci/chordreader-baseline.sha256
       - name: Execute checked core and live cross-language comparisons
-        run: make -f Makefile.idric test assets
+        run: make -f Makefile.idric test assets startup-benchmark
       - name: Build ARM32 API19, ARM64 API21 and emulator platform boundaries
         run: make -f Makefile.idric native-arm32 native-arm64 native-emulator acceptance-driver
       - name: Diagnose individual Android resources
@@ -217,20 +217,27 @@ jobs:
             build/exec/pitch-rows.tsv
             build/exec/library-fixture.txt
             build/exec/key-regressions.tsv
+            build/exec/startup-host-benchmark.tsv
             build/exec/dictionary-index.sha256
             build/exec/unicode-minus-control.txt
             build/exec/codegen-error-control.txt
             build/exec/chordreader-mutant.dex
             build/managed-mutant-source/Music.idric
             build/exec/chordreader-pitch.runtime.tsv
+            build/exec/chordreader-pitch.dex.plan
             build/exec/managed-decoded/**
             build/exec/android-emulator.receipt.tsv
             build/exec/android-last-ui.xml
             build/exec/android-ui-dump.txt
             build/exec/android-restored.log
+            build/exec/android-interaction-latency.log
             build/exec/chordreader-*.png
             build/exec/art-direct.txt
             build/acceptance-run/**/*.receipt.tsv
+            build/acceptance-run/**/android-interaction-latency.log
+            build/acceptance-run/**/android-semitone-window.log
+            build/acceptance-run/**/android-restored.log
+            build/acceptance-run/**/semitone-latency.tsv
             build/acceptance-run/**/*.png
             build/exec/chordreader-pitch.dex
             build/exec/chordreader-runner.dex
