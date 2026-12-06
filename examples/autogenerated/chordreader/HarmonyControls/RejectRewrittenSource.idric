@@ -1,0 +1,10 @@
+module HarmonyControls.RejectRewrittenSource
+
+import Data.Text
+import Chart
+import Harmony
+import HarmonyChart
+
+||| A source-preserving annotation cannot claim rewritten text is original.
+bad : Analysis → ChartAnalysis "C/E  G7\r\nC"
+bad hypotheses = Chart_analysis "C  G7 C" Refl [] hypotheses

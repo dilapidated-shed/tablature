@@ -1,0 +1,207 @@
+module HarmonyMain
+
+import Data.List
+import Data.Maybe
+import Data.Text
+import System
+import System.File
+import System.Clock
+import Music
+import Key
+import Harmony
+import HarmonyChart
+import HarmonyTests
+import HarmonySourcedTests
+
+stage_name : analysis_stage → Text
+stage_name pitch_class_only = "pitch"
+stage_name chord_transitions = "transitions"
+stage_name cadence_context = "cadences"
+stage_name local_context = "local"
+
+parse_stage : Text → Either Text analysis_stage
+parse_stage "pitch" = Right pitch_class_only
+parse_stage "transitions" = Right chord_transitions
+parse_stage "cadences" = Right cadence_context
+parse_stage "local" = Right local_context
+parse_stage _ = Left "Stage must be pitch, transitions, cadences or local"
+
+parse_context : Text → Either Text (Maybe WrittenKey)
+parse_context "-" = Right Nothing
+parse_context text = map Just (parse_key text)
+
+parse_index : Text → Either Text Number
+parse_index text = case parseInteger text of
+  Just integer ⇒ if integer >= 0 && integer < 512
+    then Right (cast integer) else Left "Phrase index must be between 0 and 511"
+  Nothing ⇒ Left "Phrase indices must be whole numbers"
+
+parse_ends : Text → Either Text (List Number)
+parse_ends "-" = Right []
+parse_ends text = traverse parse_index (words text)
+
+||| Escape only this diagnostic transport. Original chart text and chord
+||| spellings remain in the checked source objects, never this escaped form.
+cell : Text → Text
+cell text = concatMap (\character ⇒ case character of
+  '\t' ⇒ "\\t"
+  '\r' ⇒ "\\r"
+  '\n' ⇒ "\\n"
+  '\\' ⇒ "\\\\"
+  _ ⇒ singleton character) (unpack text)
+
+row : List Text → Text
+row fields = concat (intersperse "\t" (map cell fields)) ++ "\n"
+
+show_reading : Number → Reading → Text
+show_reading index reading = row ["reading", show index, print_key reading.context,
+  reading.roman, reading.role, reading.strength, concat (intersperse ";" reading.reasons)]
+
+show_event : EventAnalysis → Text
+show_event event = row ["event", show event.index, event.original, event.status,
+  event.bass_role] ++ concatMap (show_reading event.index) event.readings ++
+  concatMap (\evidence ⇒ row ["local-key", show event.index, print_key evidence.key,
+    show evidence.score]) event.local_keys
+
+show_analysis : Analysis → Text
+show_analysis analysis = row ["key-status", analysis.key_status] ++
+  concatMap (\evidence ⇒ row ["key", print_key evidence.key, show evidence.score,
+    show evidence.pitch_score, show evidence.transition_score, show evidence.cadence_score])
+    analysis.key_ranking ++
+  concatMap show_event analysis.events ++
+  concatMap (\cadence ⇒ row ["cadence", show cadence.arrival_index,
+    print_key cadence.key, cadence.kind, show cadence.phrase_marked]) analysis.cadence_candidates ++
+  concatMap (\change ⇒ row ["local-change", show change.start_index,
+    print_key change.key, change.kind, show change.window_start,
+    show change.window_end]) analysis.local_changes ++
+  concatMap (\warning ⇒ row ["limit", warning]) analysis.warnings
+
+all_results : List (Text, Bool)
+all_results = development_results ++ challenge_results ++ sourced_results ++ chart_adapter_results
+
+test : IO ()
+test = do
+  traverse_ (\(name, passed) ⇒ putStrLn
+    ((if passed then "PASS" else "FAIL") ++ "\t" ++ name)) all_results
+  let passed = length (filter snd all_results)
+      failed = minus (length all_results) passed
+  putStrLn ("RESULT\t" ++ show passed ++ "\t" ++ show failed)
+  if null all_results || failed > 0 then exitFailure else pure ()
+
+summary : Text → analysis_stage → Analysis → Text
+summary name stage analysis =
+  let supported = length (filter (\event ⇒ event.status ≟ "supported-candidates") analysis.events)
+      abstained = length (filter (\event ⇒ event.status ≟ "abstained" || event.status ≟ "unsupported") analysis.events)
+      best = concat (intersperse ";" (map (\key ⇒ print_key key.key ++ ":" ++ show key.score)
+        (take 4 analysis.key_ranking)))
+  in row [name, stage_name stage, analysis.key_status, best,
+    show supported, show abstained, show (length analysis.cadence_candidates),
+    show (length analysis.local_changes)]
+
+ablation_case : HarmonicCase → IO ()
+ablation_case fixture = traverse_ (\stage ⇒
+  case analyse_case stage fixture of
+    Left problem ⇒ do
+      putStrLn ("FAIL\t" ++ fixture.case_id ++ "\t" ++ problem)
+      exitFailure
+    Right analysis ⇒ putStr (summary fixture.case_id stage analysis))
+  [pitch_class_only, chord_transitions, cadence_context, local_context]
+
+ablation : IO ()
+ablation = do
+  putStrLn "# Evidence ablation diagnostics; counts are not corpus accuracy or calibrated confidence."
+  putStr (row ["case", "stage", "key-status", "top-key-scores",
+    "events-with-supported-reading", "abstained-or-unsupported", "arrival-or-cadence-patterns", "local-change-candidates"])
+  traverse_ ablation_case development_cases
+
+||| Fully consume the serialized result during timing. The changing final
+||| source event prevents a benchmark round from reusing a constant expression.
+consume : Text → Integer
+consume text = foldl (\checksum, character ⇒ checksum + cast (ord character)) 0 (unpack text)
+
+benchmark_symbols : Number → Number → List Text
+benchmark_symbols count round =
+  let motif : List Text
+      motif = ["C", "Am", "Dm7", "G7", "C", "E7", "Am", "F"]
+      sequence : List Text
+      sequence = take (minus count 1) (concat (replicate (S count) motif))
+  in sequence ++ [if mod (cast round) (the Integer 2) ≟ 0 then "G7" else "G"]
+
+benchmark_sample : Number → Number → analysis_stage → IO ()
+benchmark_sample count round stage = do
+  let symbols = benchmark_symbols count round
+  start ← clockTime Monotonic
+  case analyse_progression stage Nothing [] symbols of
+    Left problem ⇒ do
+      putStrLn ("FAIL\tbenchmark\t" ++ problem)
+      exitFailure
+    Right result ⇒ do
+      let checksum = consume (show_analysis result)
+      -- Printing the checksum after the clock still forces the pure result:
+      -- Idris/Chez evaluates this strict IO argument before reading finish.
+      consumed ← pure checksum
+      finish ← clockTime Monotonic
+      putStr (row [show count, show round, stage_name stage,
+        show (toNano finish − toNano start), show consumed])
+
+benchmark : IO ()
+benchmark = do
+  putStrLn "# Host checked Idric/Chez; parse+inference+serialized-result consumption; no Android timing."
+  putStr (row ["events", "round", "stage", "elapsed_ns", "checksum"])
+  traverse_ (\count ⇒ traverse_ (\round ⇒ traverse_ (benchmark_sample count round)
+      [pitch_class_only, chord_transitions, cadence_context, local_context]) [0 .. 4])
+    [8, 64, 256, 512]
+
+analyse_command : Text → Text → Text → Text → Either Text Analysis
+analyse_command stage_text key_text ends_text symbols = do
+  stage ← parse_stage stage_text
+  key ← parse_context key_text
+  ends ← parse_ends ends_text
+  analyse_progression stage key ends (words symbols)
+
+print_result : Either Text Analysis → IO ()
+print_result (Left problem) = do
+  putStrLn ("FAIL\t" ++ problem)
+  exitFailure
+print_result (Right result) = putStr (show_analysis result)
+
+||| The external file reader may block; the pure inference remains total.
+covering
+chart_command : Text → Text → Text → Text → IO ()
+chart_command stage_text key_text ends_text path =
+  case (parse_stage stage_text, parse_context key_text, parse_ends ends_text) of
+    (Right stage, Right key, Right ends) ⇒ do
+      loaded ← readFile path
+      case loaded of
+        Left problem ⇒ do
+          putStrLn ("FAIL\tCannot read selected passage: " ++ show problem)
+          exitFailure
+        Right source ⇒ case analyse_chord_passage stage key ends source of
+          Left problem ⇒ do
+            putStrLn ("FAIL\t" ++ problem)
+            exitFailure
+          Right annotated ⇒ do
+            putStrLn "SOURCE\tretained-exactly\tread-only"
+            putStr (show_analysis annotated.hypotheses)
+    _ ⇒ do
+      putStrLn "FAIL\tInvalid stage, declared key or phrase indices"
+      exitFailure
+
+covering
+main : IO ()
+main = do
+  arguments ← getArgs
+  case arguments of
+    [_ , "--test"] ⇒ test
+    [_ , "--ablation"] ⇒ ablation
+    [_ , "--benchmark"] ⇒ benchmark
+    [_ , "--analyse", stage, key, ends, symbols] ⇒
+      print_result (analyse_command stage key ends symbols)
+    [_ , "--chart", stage, key, ends, path] ⇒ chart_command stage key ends path
+    _ ⇒ do
+      putStrLn "Usage: harmony-prototype --test | --ablation | --benchmark"
+      putStrLn "       harmony-prototype --analyse STAGE KEY PHRASE_ENDS SYMBOLS"
+      putStrLn "       harmony-prototype --chart STAGE KEY PHRASE_ENDS CHORD_PASSAGE_FILE"
+      putStrLn "STAGE: pitch|transitions|cadences|local. KEY: written major/minor key or -."
+      putStrLn "PHRASE_ENDS: quoted space-separated zero-based indices or -. SYMBOLS: one quoted ordered sequence."
+      exitFailure

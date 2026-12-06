@@ -1,0 +1,377 @@
+module HarmonyTests
+
+import Data.List
+import Data.Maybe
+import Data.Text
+import Music
+import Key
+import Harmony
+
+||| Independently annotated synthetic cases, specified before reading any
+||| inference implementation. The prose oracle is
+||| ../chordreader-harmony/fixtures/development.tsv.
+||| These cases exercise a bounded contract; they are not an accuracy corpus.
+public export
+record HarmonicCase where
+  constructor Harmonic_case
+  case_id : Text
+  key_text : Text
+  phrase_ends : List Number
+  symbols : List Text
+
+fixture : Text → Text → List Number → Text → HarmonicCase
+fixture identifier key boundaries sequence =
+  Harmonic_case identifier key boundaries (words sequence)
+
+public export
+development_cases : List HarmonicCase
+development_cases =
+  [ fixture "S01" "D major" [4] "D G Em7 A7 D"
+  , fixture "S02" "D major" [] "D G F#m7 Bm A7 D"
+  , fixture "S03" "D major" [] "D F#7 Bm Em A7 D"
+  , fixture "S04" "D major" [] "D F#7 G D"
+  , fixture "S05" "D major" [] "D F#m7 F#7 Bm A7 D"
+  , fixture "S06" "" [] "C Am C Am"
+  , fixture "S07" "" [] "Am F C G Am F C G"
+  , fixture "S08" "" [] "C5 G5 C5"
+  , fixture "S09" "C major" [3] "C D7 G7 C"
+  , fixture "S10" "C major" [] "C E7 Am Dm G7 C"
+  , fixture "S11" "C major" [] "C A7 Dm G7 C"
+  , fixture "S12" "C major" [] "C Fm C"
+  , fixture "S13" "C major" [] "C Bb F C"
+  , fixture "S14" "C major" [] "C Ab F G C"
+  , fixture "S15" "C major" [] "C G Gm C"
+  , fixture "S16" "C major" [] "C D7 G C"
+  , fixture "S17" "C major" [3,5,9] "C Dm G7 C D7 G Em Am D7 G"
+  , fixture "S18" "D major" [4,7] "D Bm Em F#7 Bm Em F#7 Bm"
+  , fixture "S19" "C major" [] "C Bdim C"
+  , fixture "S20" "C major" [] "C Bdim7 C"
+  , fixture "S21" "" [] "Bdim7 Ddim7 Fdim7 Abdim7"
+  , fixture "S22" "C major" [] "C Cdim7 C"
+  , fixture "S23" "A minor" [3] "Am Bm7b5 E7 Am"
+  , fixture "S24" "C major" [3] "C/E F G7/B C"
+  , fixture "S25" "C major" [] "C/D G7 C"
+  , fixture "S26" "C major" [] "C Bdim/D C"
+  , fixture "S27" "C major" [] "C H7 G7 ? C"
+  , fixture "S28" "D major" [] "D F♯m7 F♯7/A♯ Bm"
+  , fixture "S29" "" [] "C Am Dm G7 C"
+  , fixture "S30" "" [] "C G7 Dm Am C"
+  , fixture "S31" "A minor" [3] "Am Dm E7 Am"
+  , fixture "S32" "C major" [] "C Cmaj7 C7 F"
+  ]
+
+||| Released only after the first development run against the frozen engine.
+||| The prose ledger's SHA256 was recorded before release; see the report.
+public export
+challenge_cases : List HarmonicCase
+challenge_cases =
+  [ fixture "H01" "D major" [] "D Gb7 Bm A7 D"
+  , fixture "H02" "C major" [] "C Db7 C"
+  , fixture "H03" "A minor" [] "Am Dm E7 F"
+  , fixture "H04" "C major" [2] "C Bdim7 C/E"
+  , fixture "H05" "C major" [4] "C G7 C/G G7 C"
+  , fixture "H06" "C major" [4] "C Am F#dim7 G7 C"
+  , fixture "H07" "C major" [6] "C E7 Am A7 Dm G7 C"
+  , fixture "H08" "C major" [3] "C Am Dm G7"
+  ]
+
+public export
+analyse_case : analysis_stage → HarmonicCase → Either Text Analysis
+analyse_case stage input =
+  if input.key_text ≟ "" then
+    analyse_progression stage Nothing input.phrase_ends input.symbols
+  else do
+    key ← parse_key input.key_text
+    analyse_progression stage (Just key) input.phrase_ends input.symbols
+
+case_result : analysis_stage → Text → Either Text Analysis
+case_result stage identifier = case find (\input ⇒ input.case_id ≟ identifier)
+    (development_cases ++ challenge_cases) of
+  Nothing ⇒ Left ("Missing independent fixture: " ++ identifier)
+  Just input ⇒ analyse_case stage input
+
+check_case : Text → (Analysis → Bool) → Bool
+check_case identifier predicate = case case_result local_context identifier of
+  Left _ ⇒ False
+  Right result ⇒ predicate result
+
+event_at : Number → Analysis → Maybe EventAnalysis
+event_at index result = find (\event ⇒ event.index ≟ index) result.events
+
+has_reading : Number → (Reading → Bool) → Analysis → Bool
+has_reading index predicate result = case event_at index result of
+  Nothing ⇒ False
+  Just event ⇒ any predicate event.readings
+
+has_roman : Number → Text → Analysis → Bool
+has_roman index numeral = has_reading index (\reading ⇒ reading.roman ≟ numeral)
+
+has_role : Number → Text → Analysis → Bool
+has_role index role = has_reading index (\reading ⇒ reading.role ≟ role)
+
+has_function : Number → Text → Text → Analysis → Bool
+has_function index numeral role = has_reading index (\reading ⇒
+  reading.roman ≟ numeral && reading.role ≟ role &&
+    elem reading.strength ["supported", "candidate"])
+
+supported_role : Number → Text → Analysis → Bool
+supported_role index role = has_reading index (\reading ⇒
+  reading.role ≟ role && reading.strength ≟ "supported")
+
+bass_is : Number → Text → Analysis → Bool
+bass_is index role result = case event_at index result of
+  Nothing ⇒ False
+  Just event ⇒ event.bass_role ≟ role
+
+unsupported_at : Number → Analysis → Bool
+unsupported_at index result = case event_at index result of
+  Nothing ⇒ False
+  Just event ⇒ event.status ≟ "unsupported" && isNothing event.parsed
+
+ambiguous_or_abstained : Analysis → Bool
+ambiguous_or_abstained result = elem result.key_status ["abstained", "ambiguous"]
+
+relative_alternatives : Analysis → Bool
+relative_alternatives result =
+  result.key_status ≟ "abstained" ||
+    (ambiguous_or_abstained result &&
+     elem "C major" (map print_key result.plausible_keys) &&
+     elem "A minor" (map print_key result.plausible_keys))
+
+cadence_at : Number → Text → Bool → Analysis → Bool
+cadence_at index kind marked result = any (\cadence ⇒
+  cadence.arrival_index ≟ index && cadence.kind ≟ kind &&
+  cadence.phrase_marked ≟ marked) result.cadence_candidates
+
+no_cadence_at : Number → Analysis → Bool
+no_cadence_at index result = not (any (\cadence ⇒ cadence.arrival_index ≟ index)
+  result.cadence_candidates)
+
+no_perfect_claim : Analysis → Bool
+no_perfect_claim result = all (\cadence ⇒
+  not (elem cadence.kind ["perfect-authentic", "perfect-authentic-cadence", "PAC"]))
+  result.cadence_candidates
+
+contains_local_change : Text → Analysis → Bool
+contains_local_change name result = any (\change ⇒ print_key change.key ≟ name)
+  result.local_changes
+
+local_top_key : Number → Text → Analysis → Bool
+local_top_key index name result = case event_at index result of
+  Nothing ⇒ False
+  Just event ⇒ case event.local_keys of
+    [] ⇒ False
+    first :: _ ⇒ print_key first.key ≟ name
+
+pc_set : Text → List Integer → Bool
+pc_set symbol expected = case parse_chord symbol of
+  Left _ ⇒ False
+  Right chord ⇒ sort (chord_pitch_classes chord) ≟ sort expected
+
+originals_preserved : HarmonicCase → Bool
+originals_preserved input = case analyse_case local_context input of
+  Left _ ⇒ False
+  Right result ⇒ map (\event ⇒ event.original) result.events ≟ input.symbols
+
+histogram_pair_equal : Bool
+histogram_pair_equal = case (case_result pitch_class_only "S29", case_result pitch_class_only "S30") of
+  (Right first, Right second) ⇒
+    sort (map (\candidate ⇒ (print_key candidate.key, candidate.pitch_score)) first.key_ranking) ≟
+    sort (map (\candidate ⇒ (print_key candidate.key, candidate.pitch_score)) second.key_ranking)
+  _ ⇒ False
+
+transition_pair_ordered : Bool
+transition_pair_ordered = case (case_result chord_transitions "S29", case_result chord_transitions "S30") of
+  (Right first, Right second) ⇒
+    case (find (\candidate ⇒ print_key candidate.key ≟ "C major") first.key_ranking,
+          find (\candidate ⇒ print_key candidate.key ≟ "C major") second.key_ranking) of
+      (Just a, Just b) ⇒ a.transition_score > b.transition_score
+      _ ⇒ False
+  _ ⇒ False
+
+no_function_in_pitch_only : Bool
+no_function_in_pitch_only = case case_result pitch_class_only "S03" of
+  Left _ ⇒ False
+  Right result ⇒ not (supported_role 1 "secondary-dominant" result) &&
+    null result.cadence_candidates && null result.local_changes
+
+refuses : Text → Either Text Analysis → Bool
+refuses reason result = case result of
+  Left problem ⇒ problem ≟ reason
+  Right _ ⇒ False
+
+accepts : Either Text Analysis → Bool
+accepts (Right _) = True
+accepts _ = False
+
+duplicate_phrase_does_not_vote_twice : Bool
+duplicate_phrase_does_not_vote_twice = case parse_key "D major" of
+  Left _ ⇒ False
+  Right key ⇒ case
+    (analyse_progression cadence_context (Just key) [4] ["D","G","Em7","A7","D"],
+     analyse_progression cadence_context (Just key) [4,4] ["D","G","Em7","A7","D"]) of
+      (Right one, Right two) ⇒
+        map (\candidate ⇒ (print_key candidate.key, candidate.cadence_score)) one.key_ranking ≟
+        map (\candidate ⇒ (print_key candidate.key, candidate.cadence_score)) two.key_ranking
+      _ ⇒ False
+
+empty_abstains : Bool
+empty_abstains = case analyse_progression local_context Nothing [] [] of
+  Left _ ⇒ False
+  Right result ⇒ result.key_status ≟ "abstained" && null result.events &&
+    null result.plausible_keys && null result.cadence_candidates && null result.local_changes
+
+public export
+development_results : List (Text, Bool)
+development_results =
+  [ ("S01 dominant resolution with explicit phrase metadata",
+      check_case "S01" (\result ⇒ has_function 3 "V7" "dominant" result &&
+        cadence_at 4 "dominant-cadence-candidate" True result && no_perfect_claim result))
+  , ("S02 F#m7 has iii7 identity without secondary-dominant overclaim",
+      check_case "S02" (\result ⇒ has_roman 2 "iii7" result &&
+        not (has_roman 2 "V7/vi" result)))
+  , ("S03 F#7 resolves as a secondary-dominant candidate",
+      check_case "S03" (has_function 1 "V7/vi" "secondary-dominant"))
+  , ("S04 missing Bm prevents a supported secondary-dominant resolution",
+      check_case "S04" (\result ⇒ not (supported_role 1 "secondary-dominant" result) &&
+        not (has_roman 1 "iii7" result)))
+  , ("S05 same root with changed quality receives different candidates",
+      check_case "S05" (\result ⇒ has_roman 1 "iii7" result &&
+        not (has_roman 1 "V7/vi" result) && has_function 2 "V7/vi" "secondary-dominant" result))
+  , ("S06 relative tonic alternation remains ambiguous or abstained",
+      check_case "S06" relative_alternatives)
+  , ("S07 repeated pop loop retains relative-key alternatives",
+      check_case "S07" relative_alternatives)
+  , ("S08 power chord has no invented third",
+      pc_set "C5" [0,7] && pc_set "G5" [7,2])
+  , ("S08 power chords do not establish major/minor mode",
+      check_case "S08" ambiguous_or_abstained)
+  , ("S09 secondary dominant can target the home dominant seventh",
+      check_case "S09" (\result ⇒ has_function 1 "V7/V" "secondary-dominant" result &&
+        has_function 2 "V7" "dominant" result))
+  , ("S10 applied dominant of relative minor",
+      check_case "S10" (has_function 1 "V7/vi" "secondary-dominant"))
+  , ("S11 applied dominant respects minor target quality",
+      check_case "S11" (has_function 1 "V7/ii" "secondary-dominant"))
+  , ("S12 minor iv permits borrowing",
+      check_case "S12" (\result ⇒ has_roman 1 "iv" result && has_role 1 "borrowed-chord" result))
+  , ("S13 flat seventh retains modal or borrowed ambiguity",
+      check_case "S13" (\result ⇒ has_roman 1 "♭VII" result &&
+        not (has_roman 1 "vii°" result)))
+  , ("S14 borrowed flat sixth keeps its written degree",
+      check_case "S14" (\result ⇒ has_roman 1 "♭VI" result &&
+        not (has_roman 1 "vi" result)))
+  , ("S15 minor v is not the conventional major dominant",
+      check_case "S15" (\result ⇒ not (supported_role 2 "dominant" result) &&
+        not (has_roman 2 "V7" result)))
+  , ("S16 one applied dominant does not establish sustained modulation",
+      check_case "S16" (\result ⇒ null result.local_changes))
+  , ("S17 repeated G arrivals surface local G evidence",
+      check_case "S17" (\result ⇒ contains_local_change "G major" result ||
+        local_top_key 9 "G major" result))
+  , ("S18 repeated B-minor syntax surfaces local minor evidence",
+      check_case "S18" (\result ⇒ contains_local_change "B minor" result ||
+        local_top_key 7 "B minor" result))
+  , ("S19 leading-tone diminished triad resolves by semitone",
+      check_case "S19" (has_function 1 "vii°" "leading-tone-dominant"))
+  , ("S19 diminished triad and fully diminished seventh remain distinct",
+      pc_set "Bdim" [11,2,5] && pc_set "Bdim7" [11,2,5,8])
+  , ("S20 spelling and resolution support a leading-tone seventh",
+      check_case "S20" (has_function 1 "vii°7" "leading-tone-dominant"))
+  , ("S21 symmetric collection does not force a unique key",
+      check_case "S21" ambiguous_or_abstained)
+  , ("S21 diminished symmetry is exact for four written roots",
+      all (\symbol ⇒ pc_set symbol [11,2,5,8]) ["Bdim7","Ddim7","Fdim7","Abdim7"])
+  , ("S22 common-tone diminished does not invent a leading-tone root",
+      check_case "S22" (\result ⇒ not (supported_role 1 "leading-tone-dominant" result)))
+  , ("S23 half-diminished quality is distinct from fully diminished",
+      pc_set "Bm7b5" [11,2,5,9] && pc_set "Bdim7" [11,2,5,8])
+  , ("S23 minor ii half diminished retains predominant-compatible degree",
+      check_case "S23" (\result ⇒ has_roman 1 "iiø7" result &&
+        has_function 2 "V7" "dominant" result))
+  , ("S24 slash basses are first inversions rather than new roots",
+      check_case "S24" (\result ⇒ bass_is 0 "first-inversion" result &&
+        bass_is 2 "first-inversion" result && has_function 2 "V7" "dominant" result &&
+        no_perfect_claim result))
+  , ("S25 nonchord slash bass is not a chord inversion",
+      check_case "S25" (bass_is 0 "nonchord-bass"))
+  , ("S26 diminished inversion keeps B-root leading-tone identity",
+      check_case "S26" (\result ⇒ bass_is 1 "first-inversion" result &&
+        has_function 1 "vii°" "leading-tone-dominant" result))
+  , ("S27 unsupported tokens remain events",
+      check_case "S27" (\result ⇒ unsupported_at 1 result && unsupported_at 3 result &&
+        length result.events ≟ 5))
+  , ("S27 unknown event blocks fabricated adjacent resolution",
+      check_case "S27" (\result ⇒ no_cadence_at 4 result &&
+        not (supported_role 2 "dominant" result)))
+  , ("S28 unicode source spelling remains byte-for-byte token data",
+      check_case "S28" (\result ⇒ map (\event ⇒ event.original) result.events ≟
+        ["D","F♯m7","F♯7/A♯","Bm"]))
+  , ("S29/S30 pitch-class histogram is order-insensitive", histogram_pair_equal)
+  , ("S29/S30 transition evidence detects the changed order", transition_pair_ordered)
+  , ("S31 raised leading tone supports dominant in minor",
+      check_case "S31" (has_function 2 "V7" "dominant"))
+  , ("S32 major-seventh and dominant-seventh collections differ",
+      pc_set "Cmaj7" [0,4,7,11] && pc_set "C7" [0,4,7,10])
+  , ("S32 C7 can tonicize IV without treating Cmaj7 as dominant",
+      check_case "S32" (\result ⇒ has_function 2 "V7/IV" "secondary-dominant" result &&
+        not (supported_role 1 "secondary-dominant" result)))
+  , ("pitch-class-only stage does not smuggle in contextual evidence",
+      no_function_in_pitch_only)
+  , ("every synthetic case preserves every original token", all originals_preserved development_cases)
+  , ("empty evidence abstains without inventing a tonic", empty_abstains)
+  , ("512-event boundary remains executable", accepts
+      (analyse_progression pitch_class_only Nothing [] (replicate 512 "C")))
+  , ("513 events reject rather than silently truncate", refuses
+      "At most 512 chord events are supported"
+      (analyse_progression pitch_class_only Nothing [] (replicate 513 "C")))
+  , ("256-character boundary remains executable", accepts
+      (analyse_progression pitch_class_only Nothing [] ["C" ++ pack (replicate 255 '#')]))
+  , ("257-character symbol rejects rather than silently truncate", refuses
+      "At most 256 characters per chord event are supported"
+      (analyse_progression pitch_class_only Nothing [] ["C" ++ pack (replicate 256 '#')]))
+  , ("out-of-range phrase boundary rejects", refuses
+      "Phrase end lies outside the supplied progression"
+      (analyse_progression cadence_context Nothing [3] ["C","G7","C"]))
+  , ("duplicate phrase metadata cannot add a second vote", duplicate_phrase_does_not_vote_twice)
+  ]
+
+written_root_is : Number → Text → Analysis → Bool
+written_root_is index spelling result = case event_at index result of
+  Nothing ⇒ False
+  Just event ⇒ case event.parsed of
+    Nothing ⇒ False
+    Just chord ⇒ print_note chord.root ≟ spelling
+
+||| These expectations were withheld from the inference author until the
+||| initial development run had completed. Passing them is bounded contract
+||| evidence; they are now public regression cases, no longer unseen data.
+public export
+challenge_results : List (Text, Bool)
+challenge_results =
+  [ ("H01 enharmonic sounding root retains distinct written identity",
+      check_case "H01" (written_root_is 1 "G♭"))
+  , ("H02 semitone approach may abstain without inventing ordinary V",
+      check_case "H02" (\result ⇒ not (supported_role 1 "dominant" result) &&
+        not (supported_role 1 "secondary-dominant" result)))
+  , ("H03 minor-key dominant permits deceptive rather than authentic arrival",
+      check_case "H03" (\result ⇒ has_roman 2 "V7" result &&
+        cadence_at 3 "deceptive-arrival-pattern" False result &&
+        not (cadence_at 3 "dominant-arrival-pattern" False result)))
+  , ("H04 inverted tonic root still resolves a leading-tone seventh",
+      check_case "H04" (\result ⇒ has_function 1 "vii°7" "leading-tone-dominant" result &&
+        bass_is 2 "first-inversion" result && no_perfect_claim result))
+  , ("H05 tonic chord over dominant bass does not force tonic function",
+      check_case "H05" (\result ⇒ bass_is 2 "second-inversion" result &&
+        not (supported_role 2 "tonic-candidate" result)))
+  , ("H06 applied leading-tone seventh can resolve into home dominant",
+      check_case "H06" (has_function 2 "vii°7/V" "secondary-leading-tone"))
+  , ("H07 successive temporary targets do not force successive modulations",
+      check_case "H07" (\result ⇒ has_function 1 "V7/vi" "secondary-dominant" result &&
+        has_function 3 "V7/ii" "secondary-dominant" result && null result.local_changes))
+  , ("H08 phrase-ending dominant does not fabricate an authentic arrival",
+      check_case "H08" (\result ⇒ has_roman 3 "V7" result &&
+        not (cadence_at 3 "dominant-cadence-candidate" True result) &&
+        length result.events ≟ 4 && no_perfect_claim result))
+  , ("every withheld case preserves every source token", all originals_preserved challenge_cases)
+  ]

@@ -98,6 +98,23 @@ startup-benchmark:
 	cp "$(SUPPORT)" build/exec/startup-bench_app/
 	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
 
+# Standalone feasibility experiment. These modules are never imported by the
+# application or its managed exports. No Android packaging stage is required.
+.PHONY: harmony-prototype harmony-test harmony-observations
+harmony-prototype:
+	IDRIS2_INC_CGS= $(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/HarmonyMain.idric
+	IDRIS2_INC_CGS= $(IDRIC) -Werror --source-dir $(CORE) $(CORE)/HarmonyMain.idric -o harmony-prototype
+	cp "$(SUPPORT)" build/exec/harmony-prototype_app/
+
+harmony-test: harmony-prototype
+	! $(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/HarmonyControls/RejectRewrittenSource.idric > build/exec/rejected-harmony-source.txt 2>&1
+	rg -F 'Mismatch between:' build/exec/rejected-harmony-source.txt
+	./build/exec/harmony-prototype --test
+
+harmony-observations: harmony-test
+	./build/exec/harmony-prototype --ablation > build/exec/harmony-ablation.tsv
+	./build/exec/harmony-prototype --benchmark > build/exec/harmony-host-benchmark.tsv
+
 dex:
 	$(MAKE) -C "$(MANAGED_DEX_REPO)/dex/idric" driver IDRIC="$(IDRIC)"
 	IDRIS2_PATH="$(MANAGED_DEX_REPO)/dex/idric/build/ttc" "$(MANAGED_DEX_REPO)/dex/idric/build/exec/idric-dex" --cg dex --directive managed-exports -p contrib --source-dir "$(ROOT)/$(CORE)" --output-dir "$(ROOT)/build/exec" "$(ROOT)/$(CORE)/ManagedCore.idric" -o chordreader-pitch

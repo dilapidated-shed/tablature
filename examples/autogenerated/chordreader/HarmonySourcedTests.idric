@@ -1,0 +1,125 @@
+module HarmonySourcedTests
+
+import Data.List
+import Data.Maybe
+import Data.Text
+import Music
+import Key
+import Harmony
+
+||| These conditional annotations were selected from the cited teaching
+||| examples without inspecting Harmony's implementation. See the separate
+||| CC BY-SA fixture layer in chordreader-harmony/sources.md. Test code follows
+||| the repository GPLv3-or-later license. No fixture is a general accuracy claim.
+sourced_analysis : Maybe Text → List Text → Either Text Analysis
+sourced_analysis Nothing symbols = analyse_progression local_context Nothing [] symbols
+sourced_analysis (Just declared) symbols = do
+  key ← parse_key declared
+  analyse_progression local_context (Just key) [] symbols
+
+bologne_symbols : List Text
+bologne_symbols = ["C7/E", "F"]
+
+mood_indigo_symbols : List Text
+mood_indigo_symbols = ["Bb", "C7", "Cm7", "F7", "Bb"]
+
+bologne_declared : Either Text Analysis
+bologne_declared = sourced_analysis (Just "Bb major") bologne_symbols
+
+bologne_undeclared : Either Text Analysis
+bologne_undeclared = sourced_analysis Nothing bologne_symbols
+
+mood_indigo : Either Text Analysis
+mood_indigo = sourced_analysis (Just "Bb major") mood_indigo_symbols
+
+common_tone_control : Either Text Analysis
+common_tone_control = sourced_analysis (Just "C major") ["C", "Cdim7", "C"]
+
+analysis_satisfies : (Analysis → Bool) → Either Text Analysis → Bool
+analysis_satisfies requirement (Right analysis) = requirement analysis
+analysis_satisfies _ (Left _) = False
+
+event_satisfies : Number → (EventAnalysis → Bool) → Either Text Analysis → Bool
+event_satisfies wanted requirement = analysis_satisfies (\analysis ⇒
+  any (\event ⇒ event.index ≟ wanted && requirement event) analysis.events)
+
+has_roman : Text → Text → EventAnalysis → Bool
+has_roman key roman event = any (\reading ⇒
+  print_key reading.context ≟ key && reading.roman ≟ roman) event.readings
+
+has_supported_roman : Text → Text → EventAnalysis → Bool
+has_supported_roman key roman event = any (\reading ⇒
+  print_key reading.context ≟ key && reading.roman ≟ roman &&
+  reading.strength ≟ "supported") event.readings
+
+originals_match : List Text → Either Text Analysis → Bool
+originals_match expected = analysis_satisfies (\analysis ⇒
+  map (\event ⇒ event.original) analysis.events ≟ expected)
+
+has_no_local_change : Either Text Analysis → Bool
+has_no_local_change = analysis_satisfies (\analysis ⇒ null analysis.local_changes)
+
+public export
+sourced_results : List (Text, Bool)
+sourced_results =
+  [ ("Bologne declared B-flat context supports applied dominant C7/E",
+      event_satisfies 0 (has_supported_roman "B♭ major" "V7/V") bologne_declared)
+  , ("Bologne target F remains V of the declared B-flat context",
+      event_satisfies 1 (has_roman "B♭ major" "V") bologne_declared)
+  , ("Bologne slash bass is first inversion while written root remains C",
+      event_satisfies 0 (\event ⇒ event.bass_role ≟ "first-inversion" &&
+        case event.parsed of
+          Just chord ⇒ print_note chord.root ≟ "C" &&
+            map print_note chord.bass ≟ Just "E"
+          Nothing ⇒ False) bologne_declared)
+  , ("Bologne source symbols survive both context variants exactly",
+      originals_match bologne_symbols bologne_declared &&
+      originals_match bologne_symbols bologne_undeclared)
+  , ("Bologne two-chord context removal does not produce a uniquely asserted home key",
+      analysis_satisfies (\analysis ⇒
+        analysis.key_status ≟ "abstained" || analysis.key_status ≟ "ambiguous")
+        bologne_undeclared)
+  , ("Bologne isolated pair retains the source's F-major alternative",
+      analysis_satisfies (\analysis ⇒
+        any (\key ⇒ print_key key ≟ "F major") analysis.plausible_keys)
+        bologne_undeclared)
+  , ("Bologne pair does not establish a modulation in either variant",
+      has_no_local_change bologne_declared && has_no_local_change bologne_undeclared)
+  , ("Mood Indigo retains original opening and closing tonic readings",
+      event_satisfies 0 (has_roman "B♭ major" "I") mood_indigo &&
+      event_satisfies 4 (has_roman "B♭ major" "I") mood_indigo)
+  , ("Mood Indigo final Cm7 F7 Bb admits ii7 V7 I",
+      event_satisfies 2 (has_roman "B♭ major" "ii7") mood_indigo &&
+      event_satisfies 3 (has_supported_roman "B♭ major" "V7") mood_indigo &&
+      event_satisfies 4 (has_roman "B♭ major" "I") mood_indigo)
+  , ("Mood Indigo C7 has no invented supported resolution to F",
+      event_satisfies 1 (\event ⇒ not (any (\reading ⇒
+        reading.role ≟ "secondary-dominant" && reading.strength ≟ "supported")
+        event.readings)) mood_indigo)
+  , ("Mood Indigo unresolved applied reading keeps missing resolution explicit",
+      event_satisfies 1 (\event ⇒
+        event.status ≟ "abstained" || any (\reading ⇒
+          reading.role ≟ "unresolved-secondary-dominant" &&
+          reading.strength ≟ "candidate" &&
+          elem "no-observed-target-resolution" reading.reasons) event.readings)
+        mood_indigo)
+  , ("Mood Indigo source spelling and order remain exact",
+      originals_match mood_indigo_symbols mood_indigo)
+  , ("Mood Indigo closing dominant motion is a pattern without supplied phrase closure",
+      analysis_satisfies (\analysis ⇒
+        any (\cadence ⇒ cadence.arrival_index ≟ 4 &&
+          print_key cadence.key ≟ "B♭ major" &&
+          cadence.kind ≟ "dominant-arrival-pattern") analysis.cadence_candidates &&
+        all (\cadence ⇒ not cadence.phrase_marked &&
+          cadence.kind ≟ "dominant-arrival-pattern") analysis.cadence_candidates)
+        mood_indigo)
+  , ("Common-tone conceptual control admits embellishment or abstains",
+      event_satisfies 1 (\event ⇒
+        event.status ≟ "abstained" || any (\reading ⇒
+          reading.role ≟ "common-tone-diminished" &&
+          reading.strength ≟ "candidate") event.readings) common_tone_control)
+  , ("Common-tone conceptual control does not force a secondary leading tone",
+      event_satisfies 1 (\event ⇒ not (any (\reading ⇒
+        reading.role ≟ "secondary-leading-tone" && reading.strength ≟ "supported")
+        event.readings)) common_tone_control)
+  ]

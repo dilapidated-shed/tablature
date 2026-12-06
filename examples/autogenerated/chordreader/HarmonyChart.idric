@@ -1,0 +1,72 @@
+module HarmonyChart
+
+import Data.List
+import Data.Text
+import Chart
+import Key
+import Harmony
+
+||| Analysis is an annotation on these exact source characters. A caller
+||| cannot construct a successful result with rewritten source and Refl.
+public export
+record ChartAnalysis (source : Text) where
+  constructor Chart_analysis
+  original_source : Text
+  source_unchanged : original_source = source
+  located_chords : List PositionedChord
+  hypotheses : Analysis
+
+passage_separator : Char → Bool
+passage_separator character = isSpace character || elem character ['[', ']', '|']
+
+||| Deliberately narrow acquisition boundary: an explicitly selected chord-only
+||| passage. Lyrics, repeat instructions, section names and unrecognised symbols
+||| are refused; dropping them could invent adjacency. Newlines are layout and
+||| do not become supplied phrase boundaries. Full-chart ordering is future work.
+public export
+analyse_chord_passage : analysis_stage → Maybe WrittenKey → List Number →
+                       (source : Text) → Either Text (ChartAnalysis source)
+analyse_chord_passage stage declared phrase_ends source =
+  if length (take 65537 (unpack source)) > 65536
+    then Left "Selected passage exceeds 65536 characters"
+    else
+      let tokens = words (pack (map (\character ⇒
+            if passage_separator character then ' ' else character) (unpack source)))
+          located = recognise_chart source
+          originals = map (\positioned ⇒ positioned.original) located
+      in if null tokens
+           then Left "Select a nonempty chord-only passage"
+           else if not (tokens ≟ originals)
+             then Left "Passage contains lyrics, instructions or unrecognised chord symbols; explicit event order is required"
+             else case analyse_progression stage declared phrase_ends originals of
+               Left problem ⇒ Left problem
+               Right result ⇒ Right (Chart_analysis source Refl located result)
+
+public export
+chart_adapter_results : List (Text, Bool)
+chart_adapter_results =
+  let original = "[D]\t[F#m7] | [F#7]  [Bm]\r\nG A7 D\r\n"
+      key = case parse_key "D major" of
+        Left _ ⇒ Nothing
+        Right written ⇒ Just written
+      preservation = case analyse_chord_passage local_context key [] original of
+        Left _ ⇒ False
+        Right analysed ⇒ analysed.original_source ≟ original &&
+          map (\event ⇒ event.original) analysed.hypotheses.events ≟
+          ["D", "F#m7", "F#7", "Bm", "G", "A7", "D"] &&
+          length analysed.located_chords ≟ 7
+      no_invented_phrase = case analyse_chord_passage cadence_context key [] "A7\r\nD" of
+        Left _ ⇒ False
+        Right analysed ⇒ all (\cadence ⇒ not cadence.phrase_marked)
+          analysed.hypotheses.cadence_candidates
+      refused : Text → Bool
+      refused = \source ⇒ case analyse_chord_passage local_context key [] source of
+        Left _ ⇒ True
+        Right _ ⇒ False
+  in [("chart:exact-source-crlf-tabs-and-spelling", preservation),
+      ("chart:newline-is-not-phrase-metadata", no_invented_phrase),
+      ("chart:lyrics-cannot-be-silently-removed", refused "[D] lyric [A7] [D]"),
+      ("chart:unknown-symbol-cannot-be-silently-removed", refused "D F#7 N.C. Bm"),
+      ("chart:repeat-instruction-is-not-an-event", refused "C | G x2 | C"),
+      ("chart:empty-passage-refused", refused "\r\n\t"),
+      ("chart:source-limit-refused", refused (pack (replicate 65537 'C')))]
