@@ -102,11 +102,14 @@ line_chords position start reversed (character :: rest) =
        then recognise_line start (reverse reversed) ++ line_chords next next [] rest
        else line_chords next start (character :: reversed) rest
 
+recognise_characters : List Char → List PositionedChord
+recognise_characters characters =
+  let start = Source_position 0 0 0
+  in line_chords start start [] characters
+
 public export
 recognise_chart : Text → List PositionedChord
-recognise_chart source =
-  let start = Source_position 0 0 0
-  in line_chords start start [] (unpack source)
+recognise_chart source = recognise_characters (unpack source)
 
 replace_spans : Number → List Char → List PositionedChord → WrittenInterval → Text
 replace_spans offset remaining [] interval = pack remaining
@@ -172,6 +175,112 @@ public export
 render_key_spelling : WrittenKey → Text → Text
 render_key_spelling key source =
   replace_key_spans 0 (unpack source) (recognise_chart source) key
+
+||| Displayed text and its checked spans are one result. Positions belong to
+||| this text, not the immutable chart from which it was rendered.
+public export
+record RenderedChart where
+  constructor Rendered_chart
+  text : Text
+  chords : List PositionedChord
+
+choice chart_rendering one_of
+  chromatic_display Integer
+  written_display WrittenInterval Number
+  key_display WrittenKey
+
+record RenderedToken where
+  constructor Rendered_token
+  spelling : Text
+  parsed : WrittenChord
+
+replacement_text : chart_rendering → PositionedChord → Either Text Text
+replacement_text (chromatic_display semitones) located =
+  Right (print_chord (transpose_chromatic_chord semitones located.chord))
+replacement_text (written_display interval capo) located =
+  let written = print_chord (transpose_chord interval located.chord)
+  in if capo ≟ 0 then Right written else do
+    -- The old written-then-capo path parses the intermediate printed symbol.
+    -- Retain that normalization before its chromatic movement.
+    intermediate ← parse_chord written
+    Right (print_chord (transpose_chromatic_chord (negate (cast capo)) intermediate))
+replacement_text (key_display key) located =
+  Right (case preferred_key_root key located.chord.root of
+    Nothing ⇒ located.original
+    Just note ⇒ if print_note note ≟ print_note located.chord.root
+      then located.original else replace_root_spelling note located.original)
+
+replacement_token : chart_rendering → PositionedChord → Either Text RenderedToken
+replacement_token rendering located = do
+  spelling ← replacement_text rendering located
+  -- Position rows describe what the displayed spelling means to the maintained
+  -- parser, including its canonicalization of equivalent chord structures.
+  parsed ← parse_chord spelling
+  Right (Rendered_token spelling parsed)
+
+cached_token : chart_rendering → PositionedChord → List (Text, RenderedToken) →
+               Either Text (RenderedToken, List (Text, RenderedToken))
+cached_token rendering located spellings = case Data.List.lookup located.original spellings of
+  Just cached ⇒ Right (cached, spellings)
+  Nothing ⇒ case replacement_token rendering located of
+    Left problem ⇒ Left problem
+    Right token ⇒ Right (token, (located.original, token) :: take 15 spellings)
+
+record RenderProgress where
+  constructor Render_progress
+  source_offset : Number
+  displayed_offset : SourcePosition
+  reversed_characters : List Char
+  reversed_chords : List PositionedChord
+  spellings : List (Text, RenderedToken)
+
+replace_view : chart_rendering → List Char → List PositionedChord → RenderProgress →
+               Either Text RenderedChart
+replace_view rendering remaining [] progress =
+  Right (Rendered_chart
+    (pack (reverseOnto remaining progress.reversed_characters))
+    (reverse progress.reversed_chords))
+replace_view rendering remaining (located :: rest) progress =
+  let prefix_length = minus located.beginning.scalar_offset progress.source_offset
+      chord_length = minus located.ending.scalar_offset located.beginning.scalar_offset
+      (prefix, from_chord) = splitAt prefix_length remaining
+      after = drop chord_length from_chord
+      beginning = advance_text progress.displayed_offset prefix
+  -- Keep recursion outside an Either-bind closure. The managed backend must
+  -- see this call in its checked recursive group, rather than grow the Android
+  -- call stack once for every chord in the chart.
+  in case cached_token rendering located progress.spellings of
+    Left problem ⇒ Left problem
+    Right (token, spellings) ⇒
+      let replacement = unpack token.spelling
+          ending = advance_text beginning replacement
+          displayed = Positioned_chord beginning ending token.spelling token.parsed
+          -- Prepend only newly copied characters. One final pack assembles the
+          -- chart without repeatedly copying the accumulated rendered prefix.
+          reversed = reverseOnto (reverseOnto progress.reversed_characters prefix) replacement
+          next = Render_progress located.ending.scalar_offset ending reversed
+            (displayed :: progress.reversed_chords) spellings
+      in replace_view rendering after rest next
+
+render_chart_view : chart_rendering → Text → Either Text RenderedChart
+render_chart_view rendering source =
+  let characters = unpack source
+      initial = Render_progress 0 (Source_position 0 0 0) [] [] []
+  in replace_view rendering characters (recognise_characters characters) initial
+
+||| Recognize original tokens once, reusing their musical meaning while
+||| measuring the exact displayed spellings in all three position units.
+public export
+render_chromatic_view : Integer → Text → Either Text RenderedChart
+render_chromatic_view semitones = render_chart_view (chromatic_display semitones)
+
+public export
+render_transposition_view : WrittenInterval → Number → Text → Either Text RenderedChart
+render_transposition_view interval capo = render_chart_view (written_display interval capo)
+
+public export
+render_key_view : WrittenKey → Text → Either Text RenderedChart
+render_key_view key = render_chart_view (key_display key)
 
 ||| Source preservation is separate from canonical rendering. Saving an unedited
 ||| chart writes this original text; merely highlighting/transposing changes none

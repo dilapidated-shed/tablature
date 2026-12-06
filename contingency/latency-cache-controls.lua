@@ -6,7 +6,7 @@ local file=assert(io.open(repository.."/contingency/app.lua","rb"))
 local source=file:read("a"); file:close()
 local cases={
   {"repeated-validation","if raw_checked and encoded == raw then return true end","",
-    "Read-only toggles must not validate/write"},
+    "Unchanged resumes repeated startup work"},
   {"unverified-restored-snapshot","local raw_checked=false","local raw_checked=true",
     "Restored snapshot must be checked once before reuse"},
   {"shift","cached_chart.shift ~= shift or","",
@@ -24,8 +24,14 @@ local cases={
   {"skip-changed-state","if platform.application_request and encoded ~= checked_transition then",
     "if platform.application_request and not checked_transition then",
     "A viewport change must be validated even after a checked transition"},
-  {"render-whole-songbook",'"b"..encode(render_state)','"b"..encode(state)',
+  {"render-whole-songbook",'music.reader_view(encode(render_state))','music.reader_view(encode(state))',
     "Render request must carry only the selected chart"},
+  {"repeat-startup-presentation",'if id == "resume" and resume_ready and saved and notice == previous_notice then',
+    'if false then',"Initial resume rebuilt an unchanged successful presentation"},
+  {"skip-startup-validation",'local saved=save()',
+    'local saved=id == "resume" or save()',"Restored snapshot must be checked once before reuse"},
+  {"skip-failed-presentation-retry",'and resume_ready and saved','and saved',
+    "Render refusal cached partial output"},
   {"negative-viewport","return math.max(0,platform.scroll_position())","return platform.scroll_position()",
     "Top-edge overscroll blocked the semitone action or persisted a negative viewport"},
 }

@@ -12,7 +12,7 @@ local initial=application.encode({size=20,speed=24,instrument="Guitar",songs={
   setlists={{name="Both",ids={"1","2","1"}}},
   session={id="1",screen="reading_song",shift=0,capo=0,scroll=0}})
 local files={["library.txt"]=initial}
-local calls={b=0,c=0,v=0,u=0,n=0,k=0,write=0,present=0}
+local calls={j=0,b=0,c=0,v=0,u=0,n=0,k=0,write=0,present=0}
 local model,position=nil,0
 local reject_validation,reject_render,reject_recognition=false,false,false
 local function take_field(text,at)
@@ -33,21 +33,20 @@ local function checked(command)
   end
   if op == "n" then return "1"..command:sub(2) end
   if op == "k" then return "12\t2\tC major\tD major" end
-  if op == "b" then
+  if op == "b" or op == "c" then error("Reader repeated the separate render/recognise requests") end
+  if op == "j" then
     if reject_render then return "0Simulated render refusal" end
     local state=application.decode(command:sub(2))
     local song=assert(state.songs[1])
     assert(#state.songs == 1 and #state.setlists == 0 and song.id == state.session.id,
       "Render request must carry only the selected chart")
     local interval=state.key_interval
-    return "1"..assert(song).source.." [shift="..state.session.shift..
+    local text=assert(song).source.." [shift="..state.session.shift..
       ";capo="..state.session.capo..";interval="..
       (interval and interval.letters..","..interval.semitones or "none")..
       ";display="..(state.display_key and state.display_key.source or "none").."]"
-  end
-  if op == "c" then
-    if reject_recognition then return "0Simulated recognition refusal" end
-    return "10\t2\t0\t2\t0\t2\tAm\tAm\n"
+    local rows=reject_recognition and "0\t2\t" or "0\t2\t0\t2\t0\t2\tAm\tAm\n"
+    return "1"..utf8.len(text)..":"..text..rows
   end
   local encoded,at=take_field(command,2)
   local event; event,at=take_field(command,at)
@@ -94,18 +93,23 @@ local platform={
   accidental_symbol=function() error("Not reached") end,
 }
 local app=application.new(platform)
-assert(calls.b == 1 and calls.c == 1 and model.body:find("Original text",1,true))
-app.event("scroll","","") -- first save checks a restored snapshot once
+assert(calls.j == 1 and model.body:find("Original text",1,true))
+app.event("resume","","") -- initial Android resume admits the restored snapshot
 assert(calls.v == 1 and calls.write == 0,"Restored snapshot must be checked once before reuse")
+assert(calls.present == 1,"Initial resume rebuilt an unchanged successful presentation")
+for _=1,10 do app.event("resume","","") end
+assert(calls.present == 1 and calls.j == 1 and calls.v == 1 and calls.write == 0,
+  "Unchanged resumes repeated startup work")
+app.event("scroll","","")
 for _=1,100 do app.event("scroll","","") end
 assert(calls.v == 1 and calls.write == 0,"Read-only toggles must not validate/write")
-assert(calls.b == 1 and calls.c == 1,"Scroll toggles must reuse checked chart/spans")
+assert(calls.j == 1,"Scroll toggles must reuse checked chart/spans")
 app.event("faster","","")
 assert(calls.v == 1 and calls.write == 1,"A checked speed change must persist without revalidation")
-assert(calls.b == 1 and calls.c == 1,"Speed does not alter chart rendering")
+assert(calls.j == 1,"Speed does not alter chart rendering")
 app.event("up","","")
 assert(calls.v == 1 and calls.write == 2,"A checked semitone change must persist without revalidation")
-assert(calls.b == 2 and calls.c == 2 and model.body:find("shift=1",1,true),"Shift must invalidate the checked chart")
+assert(calls.j == 2 and model.body:find("shift=1",1,true),"Shift must invalidate the checked chart")
 assert(application.decode(files["library.txt"]).songs[1].source == source,"Original bytes changed")
 assert(table.concat(application.decode(files["library.txt"]).setlists[1].ids,",") == "1,2,1",
   "Render projection changed the saved setlist")
@@ -134,9 +138,9 @@ assert(files["library.txt"] == "corrupt","Unreadable library was overwritten")
 files["library.txt"]=app.snapshot()
 app=application.new(platform)
 local function rerenders(event,title,body,fragment)
-  local renders,recognitions=calls.b,calls.c
+  local renders=calls.j
   app.event(event,title or "",body or "")
-  assert(calls.b == renders+1 and calls.c == recognitions+1,"Stale cached chart after "..event)
+  assert(calls.j == renders+1,"Stale cached chart after "..event)
   assert(model.body:find(fragment,1,true),"Wrong mock render after "..event)
   assert(model.spans[1][1] == 0 and model.spans[1][2] == 2,"Checked span transport changed")
 end
@@ -151,15 +155,15 @@ app.event("edit","","")
 rerenders("save","Edited title",source.."New bytes\n","New bytes")
 rerenders("open:2",nil,nil,"Second source")
 rerenders("open:1",nil,nil,"New bytes")
-local renders,recognitions=calls.b,calls.c
+local renders=calls.j
 app.event("settings","","")
 app.event("font-up","","")
 app.event("cancel","","")
-assert(calls.b == renders and calls.c == recognitions,"Font/navigation invalidated the chart")
+assert(calls.j == renders,"Font/navigation invalidated the chart")
 assert(model.size == 24,"Cached chart hid updated text size")
 position=41
 app.event("scroll","","")
-assert(position == 41 and calls.b == renders,"Cached chart lost the viewport")
+assert(position == 41 and calls.j == renders,"Cached chart lost the viewport")
 
 -- A validation refusal may not install a durable snapshot or suppress a retry.
 local durable=files["library.txt"]
@@ -177,15 +181,15 @@ assert(calls.v == validations+1 and files["library.txt"] ~= durable)
 reject_render=true
 assert(not pcall(app.event,"up","",""),"Render refusal was ignored")
 reject_render=false
-renders,recognitions=calls.b,calls.c
+renders=calls.j
 app.event("resume","","")
-assert(calls.b == renders+1 and calls.c == recognitions+1,"Render refusal cached partial output")
+assert(calls.j == renders+1,"Render refusal cached partial output")
 reject_recognition=true
 assert(not pcall(app.event,"up","",""),"Recognition refusal was ignored")
 reject_recognition=false
-renders,recognitions=calls.b,calls.c
+renders=calls.j
 app.event("resume","","")
-assert(calls.b == renders+1 and calls.c == recognitions+1,"Recognition refusal cached partial output")
+assert(calls.j == renders+1,"Recognition refusal cached partial output")
 
 -- Same identifier, changed source from another window must miss the cache.
 external=application.decode(files["library.txt"])
@@ -212,4 +216,5 @@ app.event("resume","","")
 app.event("up","","")
 app.stop()
 assert(files["library.txt"] == "corrupt" and calls.write == writes,"Corrupt external reload was overwritten")
-print("PASS\tMOCK transport: 100 scroll toggles avoid redundant v/b/c/write; cache invalidation, validation/render/recognition refusals, failed-write retry, source bytes, viewport and corrupt reload")
+assert(calls.b == 0 and calls.c == 0,"Reader used a separate render/recognition fallback")
+print("PASS\tMOCK transport: startup resumes and 100 scroll toggles avoid redundant v/j/write; cache invalidation, validation/render/span refusals, failed-write retry, source bytes, viewport and corrupt reload")

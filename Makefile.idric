@@ -76,17 +76,32 @@ comparisons: build/exec/lua-host
 	./build/exec/lua-host contingency/application-test.lua "$(ROOT)" build/exec/pitch-rows.tsv build/exec/library-fixture.txt
 	./build/exec/lua-host contingency/latency-regression-test.lua "$(ROOT)"
 	./build/exec/lua-host contingency/latency-cache-controls.lua "$(ROOT)"
+	./build/exec/lua-host contingency/startup-regression-test.lua "$(ROOT)"
+	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric
+	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric -o checked-request
+	cp "$(SUPPORT)" build/exec/checked-request_app/
+	./build/exec/lua-host contingency/startup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/startup-request.txt"
 	$(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/KeyRows.idric
 	$(IDRIC) -Werror --source-dir $(CORE) $(CORE)/KeyRows.idric -o key-rows
 	cp "$(SUPPORT)" build/exec/key-rows_app/
 	./build/exec/key-rows > build/exec/key-regressions.tsv
 	./build/exec/lua-host contingency/key-regression-test.lua "$(ROOT)" build/exec/key-regressions.tsv
 
+.PHONY: startup-benchmark
+startup-benchmark:
+	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric
+	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric -o startup-bench
+	cp "$(SUPPORT)" build/exec/startup-bench_app/
+	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
+
 dex:
 	$(MAKE) -C "$(MANAGED_DEX_REPO)/dex/idric" driver IDRIC="$(IDRIC)"
 	IDRIS2_PATH="$(MANAGED_DEX_REPO)/dex/idric/build/ttc" "$(MANAGED_DEX_REPO)/dex/idric/build/exec/idric-dex" --cg dex --directive managed-exports -p contrib --source-dir "$(ROOT)/$(CORE)" --output-dir "$(ROOT)/build/exec" "$(ROOT)/$(CORE)/ManagedCore.idric" -o chordreader-pitch
 	test -s build/exec/chordreader-pitch.dex
 	test -s build/exec/chordreader-pitch.checked.anf
+	# Source recursion must reach the managed loop, not a per-chord Java call.
+	rg -Fx 'source: Chart.replace_view tail-group entry' build/exec/chordreader-pitch.dex.plan
+	rg -x 'source: checked managed recursive group Chart\..*replace_view' build/exec/chordreader-pitch.dex.plan
 	IDRIS2_PATH="$(MANAGED_DEX_REPO)/dex/idric/build/ttc" "$(MANAGED_DEX_REPO)/dex/idric/build/exec/idric-dex" --cg dex --directive managed-exports -p contrib --source-dir "$(ROOT)/$(CORE)" --output-dir "$(ROOT)/build/exec" "$(ROOT)/$(CORE)/ManagedCore.idric" -o chordreader-repeat
 	cmp build/exec/chordreader-pitch.dex build/exec/chordreader-repeat.dex
 	$(MAKE) -C "$(DEX_REPO)" build/oracles/baksmali-3.0.10.jar

@@ -143,6 +143,7 @@ local function new(platform)
   local selected_chord,variation=nil,1
   -- Render results are owned by checked Idriç; this only caches their transport.
   local cached_chart=nil
+  local presentation_ready=false
   local pending_song_delete,pending_setlist_delete=nil,nil
   local pending_setlist_delete_name=nil
   local dictionaries,custom={},{}
@@ -294,6 +295,7 @@ local function new(platform)
   end
   local function add(actions,id,label) actions[#actions+1]={id=id,label=label} end
   local function present()
+    presentation_ready=false
     local model={title="ChordReader",notice=notice,body="",size=state.size,actions={}}
     local actions=model.actions
     if locked then model.body=notice; platform.present(model); return end
@@ -338,7 +340,7 @@ local function new(platform)
         cached_chart.song_source ~= song.source or cached_chart.shift ~= shift or
         cached_chart.capo ~= capo or cached_chart.interval_key ~= interval_key or
         cached_chart.display_key ~= display_key then
-        local body
+        local body,recognised
         if platform.application_request then
           capture_session()
           -- The checked renderer only reads the selected chart and its reader
@@ -346,17 +348,17 @@ local function new(platform)
           local render_state={songs={song},setlists={},size=state.size,speed=state.speed,
             instrument=state.instrument,session=state.session,key_interval=key_interval,
             display_key=state.display_key}
-          local reply=assert(platform.application_request("b"..encode(render_state)))
-          assert(reply:sub(1,1) == "1",reply:sub(2))
-          body=reply:sub(2)
+          local checked=music.reader_view(encode(render_state))
+          body,recognised=checked.text,checked.spans
         else
           local interval=state.key_interval or music.interval(shift)
           local capo_interval=music.interval(-capo)
           body=music.render(song.source,{letters=interval.letters+capo_interval.letters,
             semitones=interval.semitones-capo})
+          recognised=music.recognise(body)
         end
         local spans,chords,seen={},{},{}
-        for _,located in ipairs(music.recognise(body)) do
+        for _,located in ipairs(recognised) do
           spans[#spans+1]={located.beginning.units,located.ending.units}
           local spelling=music.print(located.chord)
           if not seen[spelling] then chords[#chords+1]=spelling; seen[spelling]=true end
@@ -422,12 +424,16 @@ local function new(platform)
     end
     platform.present(model)
     if mode == "reader" then platform.scroll(scroll) end
+    presentation_ready=true
   end
   local function start_edit(target,title,body,id)
     scrolling=false; mode=target; draft_title=title or ""; draft_body=body or ""; editing_id=id
   end
   local function event(id,title,body)
     if locked then return end
+    local resume_ready=id == "resume" and presentation_ready
+    local previous_notice=notice
+    if id ~= "suspend" then presentation_ready=false end
     if id ~= "resume" and id ~= "suspend" then notice="" end
     if mode == "reader" then scroll=viewport_position() end
     if id ~= "downloaded" and id ~= "download_failed" and id ~= "incoming" and id ~= "resume" and
@@ -599,6 +605,7 @@ local function new(platform)
     elseif id == "back-reader" then mode="reader"
     elseif id == "resume" then
       local latest=platform.read("library.txt")
+      if latest ~= raw then resume_ready=false end
       if latest and latest ~= raw then
         local valid,loaded=pcall(decode,latest)
         if valid then
@@ -611,8 +618,19 @@ local function new(platform)
           if selected and not selected_song() then selected=nil; mode="library"; scrolling=false end
         else locked=true; notice="Stored library changed to an unreadable format; its bytes were preserved"; present(); return end
       end
-    elseif id == "suspend" then scrolling=false; save(); return end
-    save()
+    elseif id == "suspend" then
+      if scrolling then presentation_ready=false end
+      scrolling=false
+      if not save() then presentation_ready=false end
+      return
+    end
+    local saved=save()
+    -- Initial resume still admits the restored snapshot, and failed rendering
+    -- still retries. An unchanged, complete screen needs no second View tree.
+    if id == "resume" and resume_ready and saved and notice == previous_notice then
+      presentation_ready=true
+      return
+    end
     present()
   end
   local function tick(elapsed)

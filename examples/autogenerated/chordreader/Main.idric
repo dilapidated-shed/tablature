@@ -9,6 +9,7 @@ import Reader
 import Dictionary
 import AppPitch
 import ManagedCore
+import StartupTests
 import System
 
 canonical : Text → Text
@@ -467,7 +468,7 @@ run_test (name, passed) = do
 
 main : IO ()
 main = do
-  results ← traverse run_test tests
+  results ← traverse run_test (tests ++ startup_tests)
   if all id results
     then putStrLn ("PASS\t" ++ show (length results) ++ " checks")
     else exitFailure

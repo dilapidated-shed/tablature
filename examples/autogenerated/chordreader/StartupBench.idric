@@ -1,0 +1,123 @@
+module StartupBench
+
+import Data.Text
+import Reader
+import ManagedCore
+import System
+import System.Clock
+
+||| Normalize both command paths to the same complete wire response. The
+||| reference still performs the real old rendering and recognition requests.
+separate_response : Text → Text
+separate_response encoded = case unpack (application_request ("b" ++ encoded)) of
+  '1' :: rendered ⇒ case unpack (application_request ("c" ++ pack rendered)) of
+    '1' :: rows ⇒ "1" ++ field (pack rendered) ++ pack rows
+    failure ⇒ pack failure
+  failure ⇒ pack failure
+
+response : Text → Text → Text
+response "combined" encoded = application_request ("j" ++ encoded)
+response _ encoded = separate_response encoded
+
+successful : Text → Bool
+successful source = case unpack source of
+  '1' :: _ ⇒ True
+  _ ⇒ False
+
+equivalent : Text → Bool
+equivalent encoded =
+  let combined = response "combined" encoded
+      separate = response "separate" encoded
+  in successful combined && combined ≟ separate
+
+||| Force consumption of every response character. Exact equality is checked
+||| separately before timing; this checksum is not the semantic test oracle.
+consume : Text → Integer
+consume source = foldl (\count, character ⇒ count + cast (ord character)) 0 (unpack source)
+
+batch : Text → List Text → IO Integer
+batch lane [] = pure 0
+batch lane (encoded :: rest) = do
+  let output = response lane encoded
+  if not (successful output)
+    then do
+      putStrLn ("FAIL\trequest refused in " ++ lane ++ ": " ++ output)
+      exitFailure
+    else do
+      let checked = consume output
+      following ← batch lane rest
+      pure (checked + following)
+
+sample : Number → Text → List Text → IO Integer
+sample round lane encoded = do
+  start ← clockTime Monotonic
+  checksum ← batch lane encoded
+  finish ← clockTime Monotonic
+  let duration = toNano finish − toNano start
+  putStrLn (show round ++ "\t" ++ lane ++ "\t" ++ show duration ++ "\t" ++
+    show (length encoded) ++ "\t" ++ show checksum)
+  pure checksum
+
+trials : Number → Number → List Text → IO ()
+trials Z round encoded = pure ()
+trials (S remaining) round encoded = do
+  let first = if mod (the Integer (cast round)) 2 ≟ 0 then "separate" else "combined"
+      second = if first ≟ "separate" then "combined" else "separate"
+  first_checksum ← sample round first encoded
+  second_checksum ← sample round second encoded
+  if first_checksum ≟ second_checksum
+    then trials remaining (S round) encoded
+    else do
+      putStrLn "FAIL\tbenchmark response checksums disagree"
+      exitFailure
+
+inputs : Number → List Text
+inputs line_count =
+  let sparse = "C  Dm  G7  Am  F\n" ++
+        concat (replicate line_count "A lyric line that stays exactly as written.\n")
+      dense = concat (replicate line_count "[C#]lyric [Gbm7] reply [A/C#]\r\n")
+  in concatMap (\chart ⇒ map (\shift ⇒ encode_library
+       (update_reader (transpose_to shift)
+         (update_reader (import_song "benchmark" "Synthetic startup" chart) initial_reader)))
+       [-6 .. 6]) [sparse, dense]
+
+run : Number → Number → IO ()
+run rounds line_count = do
+  let encoded = inputs line_count
+  if not (all equivalent encoded)
+    then do
+      putStrLn "FAIL\tcombined and separate responses differ before timing"
+      exitFailure
+    else do
+      putStrLn "# host Chez execution; synthetic sparse/dense charts; not Android or first-frame timing"
+      putStrLn ("# rounds=" ++ show rounds ++ " lines_per_chart=" ++ show line_count ++
+        " requests_per_lane=" ++ show (length encoded))
+      warm_separate ← batch "separate" encoded
+      warm_combined ← batch "combined" encoded
+      if warm_separate ≟ warm_combined
+        then do
+          putStrLn "round\tpath\telapsed_ns\trequests\tconsumed_checksum"
+          trials rounds 0 encoded
+        else do
+          putStrLn "FAIL\twarmup response checksums disagree"
+          exitFailure
+
+main : IO ()
+main = do
+  arguments ← getArgs
+  case arguments of
+    [_] ⇒ run 5 45
+    [_, rounds_text, lines_text] ⇒
+      case (parsePositive {a=Number} rounds_text, parsePositive {a=Number} lines_text) of
+        (Just rounds, Just line_count) ⇒
+          if rounds >= 1 && rounds <= 100 && line_count <= 10000
+            then run rounds line_count
+            else do
+              putStrLn "Use 1–100 rounds and 0–10000 lines per chart."
+              exitFailure
+        _ ⇒ do
+          putStrLn "Expected nonnegative whole-number rounds and line count."
+          exitFailure
+    _ ⇒ do
+      putStrLn "Usage: startup-bench [rounds lines-per-chart]"
+      exitFailure

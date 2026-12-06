@@ -378,12 +378,41 @@ exercise_removal target nonce first_title original = do
      map (\song ⇒ (song.identifier, song.document.source)) list_removed.songs ≟
       map (\song ⇒ (song.identifier, song.document.source)) original.songs)
 
+log_count : Text → Text → Number
+log_count marker log = length (filter (isInfixOf marker) (lines log))
+
+||| The input is already scoped to the newly started application process.
+||| These are synchronous work counts, not first-frame timing assertions.
+single_startup_view : Text → Bool
+single_startup_view log =
+  log_count "IDRIC_REQUEST code=j " log ≟ 1 &&
+  log_count "IDRIC_REQUEST code=v " log ≟ 1 &&
+  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 1 &&
+  log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
+  log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
+  log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
+  log_count "IDRIC_REQUEST code=c " log ≟ 0 &&
+  not (isInfixOf "success=0" log)
+
 self_test : IO ()
 self_test = do
   require "XML target bounds" (button_position "save"
     "<node content-desc=\"other\" bounds=\"[0,0][40,40]\"/><node content-desc=\"save\" bounds=\"[10,20][70,60]\"/>" ≟ Just (40, 40))
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
+  let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
+      view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
+      startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
+      resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
+      good = chart ++ view ++ startup ++ validation ++ resumed
+  require "One checked startup View is accepted" (single_startup_view good)
+  require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
+  require "Skipped startup admission is rejected"
+    (not (single_startup_view (chart ++ view ++ startup ++ resumed)))
+  require "Repeated recognition is rejected"
+    (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
+  require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
 
 accept : Target → Text → Text → Text → Text → Text → Text → IO ()
 accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
@@ -471,7 +500,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Installed semitone operations emit managed, presentation and event timings"
     (isInfixOf "EVENT_LATENCY event=up" step_log &&
      isInfixOf "EVENT_LATENCY event=down" step_log &&
-     isInfixOf "IDRIC_REQUEST code=b" step_log &&
+     log_count "IDRIC_REQUEST code=j " step_log ≟ 26 &&
+     log_count "IDRIC_REQUEST code=b " step_log ≟ 0 &&
+     log_count "IDRIC_REQUEST code=c " step_log ≟ 0 &&
      isInfixOf "VIEW_PRESENT elapsed_ms=" step_log)
   zero_state ← stored target
   require "Opposite installed steps restore display and preserve source"
@@ -535,6 +566,8 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   putStrLn restored_log
   require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
     (isInfixOf "DEX_LOAD cache=hit" restored_log)
+  require "Process restart renders one combined chart and one View while admitting saved state"
+    (single_startup_view restored_log)
   require "Restart restores the actual Android viewport after layout"
     (isInfixOf ("SCROLL_POSITION_APPLIED desired=" ++ show paused.scroll_position ++
       " actual=" ++ show paused.scroll_position) restored_log)
@@ -708,9 +741,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   exercise_fixed_semitones target
   application_pid ← remote target ["pidof", package_name]
   application_log ← remote target ["logcat", "-d", "--pid", trim application_pid, "-s", "ChordReader:I"]
-  require "Actual installed process uses checked parsing, chart spans, rendering and reader state"
+  require "Actual installed process uses checked parsing, combined chart/spans and reader state"
     (all (\operation ⇒ isInfixOf ("IDRIC_APPLICATION_EXECUTED command=" ++ operation) application_log)
-      ["p", "c", "b", "u", "v"])
+      ["p", "j", "u", "v"])
   fingerprint ← remote target ["getprop", "ro.build.fingerprint"]
   apk_digest ← command ["sha256sum", apk]
   receipt ← writeFile "build/exec/android-emulator.receipt.tsv"

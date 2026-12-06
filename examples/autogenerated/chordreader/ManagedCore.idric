@@ -105,8 +105,12 @@ request ('g' :: source) = do
   chord ← parse_chord spelling
   diagram ← custom_diagram string_count positions
   Right (print_chord chord ++ "\t" ++ joinBy "," (map position_text diagram.positions))
-request ('v' :: source) = map encode_library (decode_library (pack source))
-request ('b' :: source) = map reader_text (decode_library (pack source))
+request ('v' :: source) = map encode_library (decode_library_characters source)
+request ('b' :: source) = map reader_text (decode_library_characters source)
+request ('j' :: source) = do
+  state ← decode_library_characters source
+  rendered ← reader_view state
+  Right (field rendered.text ++ concat (map position_row rendered.chords))
 request ('e' :: source) = do
   [speed_text, elapsed_text, remainder_text] ← fields 3 source
     | _ ⇒ Left "Scrolling requires speed, elapsed time and remainder"

@@ -245,6 +245,22 @@ reader_text state = case selected_document state of
         else transposed
       _ ⇒ transposed
 
+||| Produce the same rendered chart and span meanings together. The retained
+||| reader_text and recognise_chart paths remain independent comparison inputs.
+public export
+reader_view : ReaderState → Either Text RenderedChart
+reader_view state = case selected_document state of
+  Nothing ⇒ Right (Rendered_chart "" [])
+  Just document ⇒ case state.key_interval of
+    Just interval ⇒ render_transposition_view interval state.capo_fret document.source
+    Nothing ⇒ case state.display_key of
+      Just key ⇒ if state.transpose_semitones ≟ 0 && state.capo_fret ≟ 0
+        then render_key_view key document.source
+        else render_chromatic_view
+          (state.transpose_semitones − cast state.capo_fret) document.source
+      Nothing ⇒ render_chromatic_view
+        (state.transpose_semitones − cast state.capo_fret) document.source
+
 ||| Persistence uses length-prefixed decoded text. Android must encode the
 ||| resulting Text as UTF-8 exactly once. Newlines, delimiters and empty songs
 ||| cannot collide with the framing. Legacy source files remain plain text.
@@ -403,11 +419,14 @@ read_library_records (S fuel) ('H' :: rest) state = case read_fields 1 rest of
 read_library_records (S fuel) _ state = Left "Unknown library record type"
 
 public export
-decode_library : Text → Either Text ReaderState
-decode_library source =
+decode_library_characters : List Char → Either Text ReaderState
+decode_library_characters characters =
   let header = unpack "ChordReader/Idric/1\n"
-      characters = unpack source
   in if take (length header) characters ≟ header
        then read_library_records (S (length characters))
          (drop (length header) characters) initial_reader
        else Left "Unrecognised library format; import legacy .txt/.pl files separately"
+
+public export
+decode_library : Text → Either Text ReaderState
+decode_library source = decode_library_characters (unpack source)
