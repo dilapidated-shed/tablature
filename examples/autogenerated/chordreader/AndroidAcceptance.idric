@@ -394,6 +394,37 @@ single_startup_view log =
   log_count "IDRIC_REQUEST code=c " log ≟ 0 &&
   not (isInfixOf "success=0" log)
 
+-- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
+-- ClipData for URI grants. Reuse the exact URI authorized by the genuine
+-- document picker instead of inventing a provider/document identifier.
+readable_document_grants : Text → List Text
+readable_document_grants dump = nub (collect (lines dump))
+  where
+    collect : List Text → List Text
+    collect (header :: owner :: modes :: rest) =
+      let permitted = isPrefixOf "UriPermission{" (trim header) &&
+            isSuffixOf " [user 0]}" (trim header) &&
+            elem ("targetPkg=" ++ package_name) (words owner) &&
+            elem "targetUserId=0" (words owner) &&
+            (elem "mode=0x1" (words modes) || elem "mode=0x3" (words modes))
+          remaining = collect (owner :: modes :: rest)
+      in case find (isPrefixOf "content://") (words header) of
+        Just uri ⇒ if permitted then uri :: remaining else remaining
+        Nothing ⇒ remaining
+    collect _ = []
+
+shared_document_uri : Text → Text → Maybe Text
+shared_document_uri before after =
+  let prior = readable_document_grants before
+      current = readable_document_grants after
+      fresh = filter (\uri ⇒ not (elem uri prior)) current
+  in case fresh of
+    [uri] ⇒ Just uri
+    [] ⇒ case current of
+      [uri] ⇒ Just uri
+      _ ⇒ Nothing
+    _ ⇒ Nothing
+
 self_test : IO ()
 self_test = do
   require "XML target bounds" (button_position "save"
@@ -413,6 +444,29 @@ self_test = do
   require "Repeated recognition is rejected"
     (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
   require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
+  let export_uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2FAcceptance%20fixture.pl"
+      opened_uri = "content://com.android.providers.downloads.documents/document/msf%3A42"
+      grant = \uri, target, mode ⇒ "    UriPermission{abc " ++ uri ++ " [user 0]}\n" ++
+        "      targetUserId=0 sourcePkg=com.android.providers.downloads targetPkg=" ++ target ++ "\n" ++
+        "      mode=" ++ mode ++ " owned=0x3 global=0x0 persistable=0x3 persisted=0x0\n"
+      exported = grant export_uri package_name "0x3"
+      opened = grant opened_uri package_name "0x1"
+  require "The picker URI is preserved exactly and duplicate owners are deduplicated"
+    (shared_document_uri exported (exported ++ exported) ≟ Just export_uri)
+  require "A newly granted picker alias is selected over the export URI"
+    (shared_document_uri exported (exported ++ opened) ≟ Just opened_uri)
+  require "Other packages and non-read grants are excluded"
+    (shared_document_uri "" (grant export_uri (package_name ++ ".other") "0x1" ++
+      grant export_uri package_name "0x2" ++ grant export_uri package_name "0x10" ++ opened) ≟ Just opened_uri)
+  require "Ambiguous new or unchanged document grants are rejected"
+    (shared_document_uri "" (exported ++ opened) ≟ Nothing &&
+     shared_document_uri (exported ++ opened) (exported ++ opened) ≟ Nothing)
+  require "Incomplete grants and a URI from another user are rejected"
+    (shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n") ≟ Nothing &&
+     shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 1]}\n" ++
+       "targetUserId=0 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing &&
+     shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n" ++
+       "targetUserId=1 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing)
 
 -- New imports and successful cleanup start at the top of the reader. Search
 -- its actual scrollable controls rather than assuming their pixel positions.
@@ -739,6 +793,9 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   wait_for_application target 5
   exported ← remote target ["cat", "/sdcard/Download/" ++ setlist_name ++ ".pl"]
   require "Document export keeps legacy .pl name and exact ordered bytes" (exported ≟ setlist_source)
+  grants_before_open ← remote target ["dumpsys", "activity", "-a", "permissions"]
+  let shared_evidence = "android-shared-" ++ nonce
+  retain (shared_evidence ++ "-before.permissions.txt") grants_before_open
   click target "library"
   click target "import"
   click target "choose-file"
@@ -754,13 +811,33 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     | Nothing ⇒ fail_check "The shared setlist's second song is missing before import"
   -- Android file managers send one shared file through EXTRA_STREAM without
   -- getData. An accompanying EXTRA_TEXT is a caption, not the attached file.
-  -- Use the document exported above and a real URI grant.
-  let shared_uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2FAcceptance%20" ++ nonce ++ ".pl"
-  ignore (remote target ["am", "start", "-a", "android.intent.action.SEND", "-t", "application/octet-stream",
-    "-n", activity_name, "--eu", "android.intent.extra.STREAM", shared_uri,
-    "--es", "android.intent.extra.TEXT", "A caption, not the attached setlist", "--grant-read-uri-permission"])
+  -- The picker above already authorized this exact URI. Shell SEND does not
+  -- grant extras on its own; never substitute a guessed provider alias.
+  grants_after_open ← remote target ["dumpsys", "activity", "-a", "permissions"]
+  retain (shared_evidence ++ "-after.permissions.txt") grants_after_open
+  Just shared_uri ← pure (shared_document_uri grants_before_open grants_after_open)
+    | Nothing ⇒ fail_check "The document picker did not identify one unambiguous readable URI grant"
+  before_shared_view ← ui target
+  require "The completed document import leaves its editor before the file share"
+    (not (isInfixOf "Setlist: one song title per line" before_shared_view))
+  shared_pid ← remote target ["pidof", package_name]
+  let shared_log_arguments = ["logcat", "-d", "-v", "threadtime", "--pid", trim shared_pid]
+  before_shared_log ← remote target shared_log_arguments
+  retain (shared_evidence ++ "-before.log") before_shared_log
+  (shared_output, shared_status) ← System.Escaped.run
+    ["timeout", "60", target.adb, "-s", target.serial, "shell", "-n",
+     (escapeCmd ["am", "start", "-a", "android.intent.action.SEND", "-t", "application/octet-stream",
+       "-n", activity_name, "--eu", "android.intent.extra.STREAM", shared_uri,
+       "--es", "android.intent.extra.TEXT", "A caption, not the attached setlist"] ++ " 2>&1")]
+  retain (shared_evidence ++ "-am.txt")
+    ("uri\t" ++ shared_uri ++ "\nexit\t" ++ show shared_status ++ "\n" ++ shared_output)
+  sleep 1
+  shared_log ← remote target shared_log_arguments
+  retain (shared_evidence ++ "-after.log") shared_log
+  require "The authorized EXTRA_STREAM-only intent is delivered" (shared_status ≟ 0)
   wait_for_application target 5
   shared_view ← ui target
+  retain (shared_evidence ++ "-ui.xml") shared_view
   require "Shared file attachment selects the setlist importer"
     (isInfixOf "Setlist: one song title per line" shared_view)
   click target "save"

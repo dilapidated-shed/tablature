@@ -231,6 +231,7 @@ jobs:
             build/exec/android-ui-dump.txt
             build/exec/android-restored.log
             build/exec/android-interaction-latency.log
+            build/exec/android-shared-*
             build/exec/chordreader-*.png
             build/exec/art-direct.txt
             build/acceptance-run/**/*.receipt.tsv
