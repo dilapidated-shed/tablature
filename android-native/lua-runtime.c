@@ -104,7 +104,10 @@ static int export_file(lua_State *lua) {
 }
 static int choose_file(lua_State *lua) { lua_pushboolean(lua, platform_choose_file(reader(lua)->platform)); return 1; }
 static int search_ib(lua_State *lua) { lua_pushboolean(lua, platform_search_ib(reader(lua)->platform, luaL_checkstring(lua, 1))); return 1; }
-static int fetch(lua_State *lua) { lua_pushboolean(lua, platform_fetch(reader(lua)->platform, luaL_checkstring(lua, 1))); return 1; }
+static int fetch(lua_State *lua) {
+    lua_pushboolean(lua, platform_fetch(reader(lua)->platform, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2)));
+    return 1;
+}
 static int pitch_up(lua_State *lua) { lua_pushinteger(lua, platform_pitch_step(reader(lua)->platform, (int)luaL_checkinteger(lua, 1), 1)); return 1; }
 static int pitch_down(lua_State *lua) { lua_pushinteger(lua, platform_pitch_step(reader(lua)->platform, (int)luaL_checkinteger(lua, 1), -1)); return 1; }
 static int accidental_symbol(lua_State *lua) {

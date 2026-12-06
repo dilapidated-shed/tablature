@@ -9,6 +9,8 @@ import Reader
 import Dictionary
 import AppPitch
 import ManagedCore
+import CleanupTests
+import CleanupReaderTests
 import StartupTests
 import System
 
@@ -253,7 +255,7 @@ stored_reader_record screen shift capo position = "ChordReader/Idric/1\nR" ++
   field "" ++ field screen ++ field shift ++ field capo ++ field position
 
 tests : List (Text, Bool)
-tests =
+tests = cleanup_tests ++ cleanup_reader_tests ++
   [ ("ASCII accidentals", canonical "C#7b9" ≟ "C♯7♭9")
   , ("managed boundary calls actual parser", application_request "pA/C#" ≟ "1A/C♯")
   , ("managed boundary rejects invalid chords", isPrefixOf "0" (application_request "pAmazing"))

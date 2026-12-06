@@ -40,6 +40,12 @@ transition "save-chart" identifier title source state =
   in Right (update_reader (import_song selected title source) state)
 transition "open" identifier _ _ state = Right (update_reader (open_song identifier) state)
 transition "remove" identifier _ _ state = Right (update_reader (remove_song identifier) state)
+transition "clean-up" _ _ _ state = Right (update_reader clean_up_song state)
+transition "revert-original" _ _ _ state = Right (update_reader revert_original state)
+transition "auto-cleanup" enabled _ _ state = case enabled of
+  "1" ⇒ Right (update_reader (automatic_cleanup True) state)
+  "0" ⇒ Right (update_reader (automatic_cleanup False) state)
+  _ ⇒ Left "Invalid automatic cleanup setting"
 transition "remove-setlist" selected _ _ state = do
   ordinal ← number selected
   Right (remove_setlist_at ordinal state)

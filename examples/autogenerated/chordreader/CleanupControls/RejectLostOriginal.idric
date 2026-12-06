@@ -1,0 +1,8 @@
+module CleanupControls.RejectLostOriginal
+
+import Cleanup
+
+-- Must not typecheck: a valid plan for changed text cannot be relabelled as
+-- recovery evidence for a different source.
+bad_plan : CleanupPlan "changed" → CleanupPlan "original"
+bad_plan plan = plan

@@ -16,8 +16,14 @@ local function lines(text)
 end
 local function encode(state)
   local pieces={header,"P",field(tostring(state.size)),field(tostring(state.speed)),field(state.instrument)}
+  pieces[#pieces+1]="A"..field(state.auto_cleanup == false and "0" or "1")
   for _, song in ipairs(state.songs) do
     pieces[#pieces+1]="S"..field(song.id)..field(song.title)..field(song.source)
+  end
+  for _, song in ipairs(state.songs) do
+    if song.original_source ~= nil then
+      pieces[#pieces+1]="O"..field(song.id)..field(song.original_source)
+    end
   end
   for _, list in ipairs(state.setlists) do
     pieces[#pieces+1]="L"..field(list.name)..field(tostring(#list.ids))
@@ -42,7 +48,7 @@ local function encode(state)
 end
 local function decode(raw)
   assert(raw:sub(1,#header) == header,"Unrecognised library header")
-  local state={songs={},setlists={},size=20,speed=24,instrument="Guitar"}
+  local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local position=#header+1
   local function read_field()
     local ending=assert(raw:find(":",position,true),"Missing field length")
@@ -59,9 +65,19 @@ local function decode(raw)
     local kind=raw:sub(position,position); position=position+1
     if kind == "P" then
       state.size=assert(tonumber(read_field())); state.speed=assert(tonumber(read_field())); state.instrument=read_field()
+    elseif kind == "A" then
+      local enabled=read_field()
+      assert(enabled == "0" or enabled == "1","Invalid automatic cleanup preference")
+      state.auto_cleanup=enabled == "1"
     elseif kind == "S" then
       local id=read_field(); assert(not identifiers[id],"Duplicate song identifier")
-      state.songs[#state.songs+1]={id=id,title=read_field(),source=read_field()}; identifiers[id]=true
+      local song={id=id,title=read_field(),source=read_field()}
+      state.songs[#state.songs+1]=song; identifiers[id]=song
+    elseif kind == "O" then
+      local id=read_field()
+      local song=assert(identifiers[id],"Original chart refers to an unknown song")
+      assert(song.original_source == nil,"Duplicate original chart")
+      song.original_source=read_field()
     elseif kind == "L" then
       local list={name=read_field(),ids={}}
       local count=assert(tonumber(read_field()))
@@ -101,20 +117,35 @@ local function html_entities(text)
     return "&"..entity..";"
   end))
 end
+local function https_url(text)
+  local trimmed=text:match("^%s*(.-)%s*$")
+  if trimmed:match('^https://[^%s<>"\0]+$') then return trimmed end
+end
 local function online_chart(raw)
   local lower=raw:lower()
-  if not lower:find("<html",1,true) and not lower:find("<!doctype",1,true) then return raw end
-  local first,ending=lower:find("<pre[^>]*>")
-  if first then
+  if not lower:find("<html",1,true) and not lower:find("<!doctype",1,true) and
+    not lower:find("<pre[%s>]") and not lower:find("data%-content%s*=") then return raw end
+  local first=lower:find("<pre[%s>]")
+  local ending=first and lower:find(">",first,true)
+  if ending then
     local closing=lower:find("</pre%s*>",ending+1)
-    if closing then return html_entities(raw:sub(ending+1,closing-1):gsub("<[^>]+>","")) end
+    if closing then
+      local chart=raw:sub(ending+1,closing-1):gsub("<[bB][rR]%s*/?%s*>","\n")
+      return html_entities(chart:gsub("<[^>]+>",""))
+    end
   end
-  local encoded=raw:match('data%-content="(.-)"')
+  local _,opening=lower:find("data%-content%s*=%s*['\"]")
+  local quote=opening and raw:sub(opening,opening)
+  local closing=opening and raw:find(quote,opening+1,true)
+  local encoded=closing and raw:sub(opening+1,closing-1)
   if encoded then
     local content=json.decode(html_entities(encoded))
-    local store=content and content.store and content.store.page
-    local tab=store and store.data and store.data.tab_view
-    local source=tab and tab.wiki_tab and tab.wiki_tab.content
+    local store=type(content) == "table" and content.store
+    local page=type(store) == "table" and store.page
+    local data=type(page) == "table" and page.data
+    local tab=type(data) == "table" and data.tab_view
+    local wiki=type(tab) == "table" and tab.wiki_tab
+    local source=type(wiki) == "table" and wiki.content
     if type(source) == "string" then return source:gsub("%[ch%]","["):gsub("%[/ch%]","]"):gsub("%[/?tab%]","") end
   end
   return nil,"This page has no supported preformatted chord chart; share or paste the chart text"
@@ -122,7 +153,7 @@ end
 
 local function new(platform)
   music.use_idric(platform.pitch_up,platform.pitch_down,platform.accidental_symbol,platform.application_request)
-  local state={songs={},setlists={},size=20,speed=24,instrument="Guitar"}
+  local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local raw=platform.read("library.txt")
   -- A decoded external or startup snapshot is checked once before short-circuiting.
   local raw_checked=false
@@ -140,7 +171,9 @@ local function new(platform)
   elseif session.screen == "song_library" then mode="library" end
   local shift,capo,scrolling,scroll,remainder=session.shift or 0,session.capo or 0,false,session.scroll or 0,0
   local draft_title,draft_body,editing_id="","",nil
+  local download_serial,pending_download=0,nil
   local selected_chord,variation=nil,1
+  local chord_list_song,chord_list_open=nil,false
   -- Render results are owned by checked Idriç; this only caches their transport.
   local cached_chart=nil
   local presentation_ready=false
@@ -307,6 +340,7 @@ local function new(platform)
     elseif mode == "reader" then
       local song=selected_song()
       if not song then mode="library"; return present() end
+      if chord_list_song ~= song.id then chord_list_song=song.id; chord_list_open=false end
       model.title=song.title
       model.notice=notice..string.format("\nTranspose %+d   Capo %d   Speed %d px/s",shift,capo,state.speed)
       if state.key_interval and state.key_interval.source_key then
@@ -325,7 +359,13 @@ local function new(platform)
       if state.display_key then add(actions,"clear-display-key","Original spellings") end
       add(actions,"capo-down","Capo −"); add(actions,"capo-up","Capo +"); add(actions,"share","Share")
       add(actions,"export","Save file")
-      if platform.application_request then add(actions,"delete-song","Delete song") end
+      if platform.application_request then
+        add(actions,"clean-up","Clean up")
+        if song.original_source ~= nil and song.original_source ~= song.source then
+          add(actions,"revert-original","Revert original")
+        end
+        add(actions,"delete-song","Delete song")
+      end
       -- These are the exact reader_text dependencies: selected source, chromatic
       -- shift, capo, written interval and optional display key. Size, speed,
       -- viewport and navigation do not change the checked rendered chart.
@@ -345,9 +385,11 @@ local function new(platform)
           capture_session()
           -- The checked renderer only reads the selected chart and its reader
           -- state. Leave other chart sources and setlists out of this request.
-          local render_state={songs={song},setlists={},size=state.size,speed=state.speed,
+          -- Original backups belong to persistence and never need rendering.
+          local render_song={id=song.id,title=song.title,source=song.source}
+          local render_state={songs={render_song},setlists={},size=state.size,speed=state.speed,
             instrument=state.instrument,session=state.session,key_interval=key_interval,
-            display_key=state.display_key}
+            display_key=state.display_key,auto_cleanup=state.auto_cleanup}
           local checked=music.reader_view(encode(render_state))
           body,recognised=checked.text,checked.spans
         else
@@ -369,7 +411,11 @@ local function new(platform)
       end
       model.body=cached_chart.body
       model.spans=cached_chart.spans
-      for _,spelling in ipairs(cached_chart.chords) do add(actions,"chord:"..spelling,spelling) end
+      add(actions,"chord-changes",(chord_list_open and "Hide chord changes (" or "Chord changes (")..
+        #cached_chart.chords..")")
+      if chord_list_open then
+        for _,spelling in ipairs(cached_chart.chords) do add(actions,"chord:"..spelling,spelling) end
+      end
     elseif mode == "edit" or mode == "import" or mode == "setlist-edit" or mode == "custom" or mode == "written-key" or mode == "display-key" then
       model.editable=true; model.edit_title=draft_title; model.body=draft_body
       model.title=mode == "display-key" and "Display key above (e.g. D major); original chart unchanged" or
@@ -380,6 +426,9 @@ local function new(platform)
       if mode == "import" then
         add(actions,"fetch","Import URL"); add(actions,"search-web","Search web"); add(actions,"as-setlist","Import .pl setlist")
         add(actions,"choose-file","Choose file")
+        if platform.application_request then
+          add(actions,"auto-cleanup","Automatic cleanup: "..(state.auto_cleanup and "On" or "Off"))
+        end
       end
     elseif mode == "setlists" then
       add(actions,"new-setlist","New setlist")
@@ -406,6 +455,9 @@ local function new(platform)
       model.body=string.format("Text size: %d\nScroll speed: %d px/s\nInstrument: %s\nHand: %s\n\nOriginal ChordReader resources and GPLv3+ attribution are retained.",state.size,state.speed,state.instrument,left_handed and "left" or "right")
       add(actions,"font-down","Smaller text"); add(actions,"font-up","Larger text"); add(actions,"instrument",state.instrument)
       add(actions,"slower","Slower scroll"); add(actions,"faster","Faster scroll"); add(actions,"hand","Left / right hand")
+      if platform.application_request then
+        add(actions,"auto-cleanup","Automatic cleanup: "..(state.auto_cleanup and "On" or "Off"))
+      end
     elseif mode == "diagram" then
       model.title=selected_chord.." — "..state.instrument
       add(actions,"back-reader","Back to song"); add(actions,"previous-variation","Previous"); add(actions,"next-variation","Next")
@@ -427,10 +479,35 @@ local function new(platform)
     presentation_ready=true
   end
   local function start_edit(target,title,body,id)
+    pending_download=nil
     scrolling=false; mode=target; draft_title=title or ""; draft_body=body or ""; editing_id=id
+  end
+  local function start_download()
+    local url=https_url(draft_body)
+    if not url then notice="Enter an HTTPS chart URL in the text box"; return end
+    download_serial=download_serial+1
+    local ticket=tostring(download_serial)
+    if platform.fetch(url,ticket) then
+      pending_download={ticket=ticket,body=draft_body}
+      notice="Downloading chart…"
+    else notice="The chart download could not be started" end
   end
   local function event(id,title,body)
     if locked then return end
+    -- Native completion first reads the live editor, including keystrokes that
+    -- have not produced an application event. This is transport state only.
+    -- Early returns precede the resume-presentation bookkeeping so stale
+    -- completions do not invalidate an already complete screen.
+    if id == "download-draft" then
+      if mode == "import" then draft_title=title; draft_body=body end
+      return
+    end
+    if id == "downloaded" or id == "download_failed" then
+      if not pending_download or title ~= pending_download.ticket or mode ~= "import" then return end
+      local unchanged=draft_body == pending_download.body
+      pending_download=nil
+      if not unchanged then notice="Download finished; your edited text was kept"; present(); return end
+    end
     local resume_ready=id == "resume" and presentation_ready
     local previous_notice=notice
     if id ~= "suspend" then presentation_ready=false end
@@ -441,7 +518,7 @@ local function new(platform)
       (mode == "edit" or mode == "import" or mode == "setlist-edit" or mode == "custom" or mode == "written-key" or mode == "display-key") then
       draft_title=title; draft_body=body
     end
-    if id == "library" or id == "setlists" or id == "settings" then mode=id; scrolling=false
+    if id == "library" or id == "setlists" or id == "settings" then mode=id; scrolling=false; pending_download=nil
     elseif id == "new" or id == "import" then start_edit(id == "new" and "edit" or "import")
     elseif id:sub(1,5) == "open:" then
       if platform.application_request then
@@ -450,18 +527,33 @@ local function new(platform)
     elseif id == "incoming" then
       if utf8.len(body) and not body:find("\0",1,true) then
         start_edit(title:lower():match("%.pl$") and "setlist-edit" or "import",basename(title),body)
+        if mode == "import" and https_url(body) then start_download() end
       else notice="Import requires valid UTF-8 text without NUL bytes" end
     elseif id == "edit" then local song=assert(selected_song()); start_edit("edit",song.title,song.source,song.id)
+    elseif id == "chord-changes" and mode == "reader" then chord_list_open=not chord_list_open
+    elseif (id == "clean-up" or id == "revert-original") and mode == "reader" then
+      local before=assert(selected_song()).source
+      if transition(id) then
+        scrolling=false
+        if assert(selected_song()).source ~= before then
+          scroll=0
+          notice=id == "clean-up" and "Removed recognised ads. The original is saved." or "Original chart restored."
+        else notice=id == "clean-up" and "No recognised ads found." or "The original is already shown." end
+      end
+    elseif id == "auto-cleanup" then
+      transition("auto-cleanup",state.auto_cleanup and "0" or "1")
     elseif id == "written-key" then start_edit("written-key","","")
     elseif id == "display-key" then
       start_edit("display-key",state.display_key and music.print_key(state.display_key) or "","")
     elseif id == "clear-display-key" then
       if platform.application_request then transition("clear-display-key")
       else state.display_key=nil end
-    elseif id == "cancel" then mode=selected and "reader" or "library"
+    elseif id == "cancel" then pending_download=nil; mode=selected and "reader" or "library"
     elseif id == "as-setlist" then mode="setlist-edit"
     elseif id == "save" then
       if draft_title == "" then notice="Enter a title first"
+      elseif mode == "import" and https_url(draft_body) then
+        notice=pending_download and "The chart is still downloading" or "Choose Import URL to load the chart before saving"
       elseif mode == "display-key" then
         if transition("display-key",draft_title) then mode="reader" end
       elseif mode == "written-key" then
@@ -525,7 +617,7 @@ local function new(platform)
         if changed and save() then mode="reader"; scroll=0; shift=0; capo=0; state.key_interval=nil end
       end
     elseif id == "fetch" then
-      if platform.fetch(draft_body) then notice="Downloading chart…" else notice="Enter an HTTPS chart URL in the text box" end
+      start_download()
     elseif id == "downloaded" then
       local chart,problem=online_chart(body)
       if chart and utf8.len(chart) and not chart:find("\0",1,true) then draft_body=chart; if draft_title == "" then draft_title="Imported chart" end; mode="import"; notice="Review the imported text, then Save"
@@ -612,6 +704,7 @@ local function new(platform)
           state.songs=loaded.songs; state.setlists=loaded.setlists
           state.size=loaded.size; state.speed=loaded.speed; state.instrument=loaded.instrument
           state.display_key=loaded.display_key
+          state.auto_cleanup=loaded.auto_cleanup
           raw=latest
           raw_checked=false
           checked_transition=nil

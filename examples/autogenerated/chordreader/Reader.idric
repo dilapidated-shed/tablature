@@ -6,6 +6,7 @@ import Data.Nat
 import Music
 import Key
 import Chart
+import Cleanup
 
 public export
 record Song where
@@ -18,6 +19,12 @@ record Setlist where
   constructor Setlist_value
   name : Text
   song_identifiers : List Text
+
+public export
+record OriginalChart where
+  constructor Original_chart
+  song_identifier : Text
+  source_before_cleanup : Text
 
 public export
 choice reader_screen one_of
@@ -39,6 +46,8 @@ public export
 record ReaderState where
   constructor Reader_state
   songs : List Song
+  cleanup_originals : List OriginalChart
+  auto_cleanup : Bool
   setlists : List Setlist
   selected_song : Maybe Text
   screen : reader_screen
@@ -56,7 +65,7 @@ record ReaderState where
 
 public export
 initial_reader : ReaderState
-initial_reader = Reader_state [] [] Nothing song_library
+initial_reader = Reader_state [] [] True [] Nothing song_library
   (Reader_settings 20 24 "Guitar") 0 Nothing Nothing Nothing 0 0 0 False False Nothing
 
 public export
@@ -66,6 +75,9 @@ choice reader_event one_of
   edit_song Text
   rename_song Text
   remove_song Text
+  clean_up_song
+  revert_original
+  automatic_cleanup Bool
   show_screen reader_screen
   transpose_to Integer
   transpose_between_keys WrittenNote WrittenNote
@@ -155,14 +167,46 @@ modify_selected change state = case state.selected_song of
       changed := True, last_error := Nothing } state
 
 public export
+original_chart : Text → ReaderState → Maybe Text
+original_chart identifier state =
+  map source_before_cleanup
+    (find (\original ⇒ original.song_identifier ≟ identifier) state.cleanup_originals)
+
+clean_selected : ReaderState → ReaderState
+clean_selected state = case (state.selected_song, selected_document state) of
+  (Just identifier, Just document) ⇒ case plan_cleanup document.source of
+    Nothing ⇒ { last_error := Just "Cleanup could not preserve the original text" } state
+    Just plan ⇒
+      let cleaned = cleaned_source plan
+      in if cleaned ≟ document.source then { last_error := Nothing } state
+         else let changed = modify_selected ({ source := cleaned }) state
+              in { cleanup_originals := case original_chart identifier state of
+                     Just _ ⇒ state.cleanup_originals
+                     Nothing ⇒ state.cleanup_originals ++
+                       [Original_chart identifier (restore_source plan)],
+                   scroll_position := 0, scroll_remainder := 0, scrolling := False } changed
+  _ ⇒ { last_error := Just "Open a song first" } state
+
+restore_selected : ReaderState → ReaderState
+restore_selected state = case state.selected_song of
+  Nothing ⇒ { last_error := Just "Open a song first" } state
+  Just identifier ⇒ case original_chart identifier state of
+    Nothing ⇒ { last_error := Just "No original text is stored for this song" } state
+    Just original ⇒
+      { scroll_position := 0, scroll_remainder := 0, scrolling := False }
+        (modify_selected ({ source := original }) state)
+
+public export
 update_reader : reader_event → ReaderState → ReaderState
 update_reader (import_song identifier title source) state =
   if identifier ≟ "" then { last_error := Just "A song needs an identifier" } state
-  else { songs := replace_song (Saved_song identifier (Song_document title source)) state.songs,
+  else let existing = any (\song ⇒ song.identifier ≟ identifier) state.songs
+           imported = { songs := replace_song (Saved_song identifier (Song_document title source)) state.songs,
          selected_song := Just identifier, screen := reading_song,
          changed := True, last_error := Nothing, scroll_position := 0, scroll_remainder := 0,
          transpose_semitones := 0, key_interval := Nothing, declared_key_change := Nothing,
          display_key := Nothing, capo_fret := 0, scrolling := False } state
+       in if state.auto_cleanup && not existing then clean_selected imported else imported
 update_reader (open_song identifier) state =
   if any (\song ⇒ song.identifier ≟ identifier) state.songs
     then { selected_song := Just identifier, screen := reading_song,
@@ -174,10 +218,15 @@ update_reader (edit_song source) state = modify_selected ({ source := source }) 
 update_reader (rename_song title) state = modify_selected ({ title := title }) state
 update_reader (remove_song identifier) state =
   { songs $= filter (\song ⇒ not (song.identifier ≟ identifier)),
+    cleanup_originals $= filter (\original ⇒ not (original.song_identifier ≟ identifier)),
     setlists $= map (\list ⇒ { song_identifiers $= filter
       (\candidate ⇒ not (candidate ≟ identifier)) } list),
     selected_song := if state.selected_song ≟ Just identifier then Nothing else state.selected_song,
     changed := True, scrolling := False, last_error := Nothing } state
+update_reader clean_up_song state = clean_selected state
+update_reader revert_original state = restore_selected state
+update_reader (automatic_cleanup enabled) state =
+  { auto_cleanup := enabled, changed := True, last_error := Nothing } state
 update_reader (show_screen screen) state = { screen := screen, scrolling := False } state
 update_reader (transpose_to semitones) state =
   { transpose_semitones := semitones, key_interval := Nothing, declared_key_change := Nothing } state
@@ -271,6 +320,11 @@ field text = show (length (unpack text)) ++ ":" ++ text
 encode_song : Song → Text
 encode_song song = "S" ++ field song.identifier ++ field song.document.title ++ field song.document.source
 
+encode_original : ReaderState → Song → Text
+encode_original state song = case original_chart song.identifier state of
+  Nothing ⇒ ""
+  Just source ⇒ "O" ++ field song.identifier ++ field source
+
 encode_setlist : Setlist → Text
 encode_setlist list = "L" ++ field list.name ++ field (show (length list.song_identifiers)) ++
   concat (map field list.song_identifiers)
@@ -297,7 +351,9 @@ encode_library : ReaderState → Text
 encode_library state = "ChordReader/Idric/1\n" ++
   "P" ++ field (show state.settings.text_size) ++ field (show state.settings.scroll_speed) ++
   field state.settings.instrument ++
-  concat (map encode_song state.songs) ++ concat (map encode_setlist state.setlists) ++
+  "A" ++ field (if state.auto_cleanup then "1" else "0") ++
+  concat (map encode_song state.songs) ++ concat (map (encode_original state) state.songs) ++
+  concat (map encode_setlist state.setlists) ++
   "R" ++ field (fromMaybe "" state.selected_song) ++ field (screen_name state.screen) ++
   field (show state.transpose_semitones) ++ field (show state.capo_fret) ++ field (show state.scroll_position) ++
   (case state.key_interval of
@@ -360,6 +416,21 @@ read_library_records (S fuel) ('S' :: rest) state = case read_fields 3 rest of
       else read_library_records fuel remaining
         ({ songs $= (++ [Saved_song identifier (Song_document title source)]) } state)
   _ ⇒ Left "Truncated song record"
+read_library_records (S fuel) ('O' :: rest) state = case read_fields 2 rest of
+  Just ([identifier, source], remaining) ⇒
+    if not (any (\song ⇒ song.identifier ≟ identifier) state.songs)
+      then Left "Cleanup original refers to an unknown song"
+    else case original_chart identifier state of
+      Just _ ⇒ Left "Duplicate cleanup original in stored library"
+      Nothing ⇒ read_library_records fuel remaining
+        ({ cleanup_originals $= (++ [Original_chart identifier source]) } state)
+  _ ⇒ Left "Truncated cleanup original"
+read_library_records (S fuel) ('A' :: rest) state = case read_fields 1 rest of
+  Just ([enabled], remaining) ⇒ case enabled of
+    "1" ⇒ read_library_records fuel remaining ({ auto_cleanup := True } state)
+    "0" ⇒ read_library_records fuel remaining ({ auto_cleanup := False } state)
+    _ ⇒ Left "Invalid automatic cleanup setting"
+  _ ⇒ Left "Truncated automatic cleanup setting"
 read_library_records (S fuel) ('L' :: rest) state = case read_fields 2 rest of
   Just ([name, count_text], after_name) ⇒ case parsePositive {a=Number} count_text of
     Nothing ⇒ Left "Invalid setlist length"
