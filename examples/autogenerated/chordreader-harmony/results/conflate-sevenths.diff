@@ -1,0 +1,11 @@
+--- /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/source-snapshot/Harmony.idric	2026-12-06 17:52:14.558334833 +0000
++++ /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/conflate_sevenths/source/Harmony.idric	2026-12-06 17:52:31.064913604 +0000
+@@ -149,7 +149,7 @@
+ 
+ seventh_interval : WrittenChord → Integer
+ seventh_interval chord = case chord.seventh_kind of
+-  major_seventh ⇒ 11
++  major_seventh ⇒ 10
+   ordinary_seventh ⇒ if is_diminished chord then 9 else 10
+ 
+ degree_interval : Number → Integer

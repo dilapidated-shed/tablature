@@ -297,7 +297,7 @@ roman_location key chord =
       alteration = case diatonic_note key degree of
         Nothing ⇒ 0
         Just note ⇒ chord.root.accidental − note.accidental
-      small = is_minor chord || is_diminished chord || is_half_diminished chord
+      small = quality_equal chord.quality minor || is_diminished chord || is_half_diminished chord
       quality = if is_diminished chord then "°"
         else if is_half_diminished chord then "ø" else case chord.quality of
           augmented ⇒ "+"
@@ -305,7 +305,20 @@ roman_location key chord =
       extension = (case chord.seventh_kind of
         major_seventh ⇒ if has_seventh chord then "Δ" else ""
         ordinary_seventh ⇒ "") ++ maybe "" show chord.extension
-  in alteration_text alteration ++ roman_degree small degree ++ quality ++ extension
+      additions = concat (map (\tone ⇒ "add" ++ alteration_text tone.alteration ++ show tone.degree)
+        chord.additions)
+      suspension = maybe "" (\degree ⇒ "sus" ++ show degree) chord.suspension
+      alterations = concat (map (\tone ⇒ alteration_text tone.alteration ++ show tone.degree)
+        chord.alterations)
+  in alteration_text alteration ++ roman_degree small degree ++ quality ++ extension ++
+     additions ++ suspension ++ alterations
+
+bass_matches_degree : WrittenChord → WrittenNote → Number → Bool
+bass_matches_degree chord bass degree =
+  let distance = wrap 12 ((sounding_pitch bass).semitone − (sounding_pitch chord.root).semitone)
+      letters = wrap 7 (letter_number bass.letter − letter_number chord.root.letter)
+  in letters ≟ wrap 7 (cast degree − 1) &&
+     any (\tone ⇒ fst tone ≟ degree && wrap 12 (snd tone) ≟ distance) (chord_degrees chord)
 
 bass_description : WrittenChord → Text
 bass_description chord = case chord.bass of
@@ -314,15 +327,9 @@ bass_description chord = case chord.bass of
     let distance = wrap 12 ((sounding_pitch bass).semitone − (sounding_pitch chord.root).semitone)
     in if not (elem (sounding_pitch bass).semitone (chord_pitch_classes chord)) then "nonchord-bass"
        else if same_note bass chord.root then "root-bass"
-       else if distance ≟ third_interval chord &&
-         wrap 7 (letter_number bass.letter − letter_number chord.root.letter) ≟ 2
-         then "first-inversion"
-       else if distance ≟ fifth_interval chord &&
-         wrap 7 (letter_number bass.letter − letter_number chord.root.letter) ≟ 4
-         then "second-inversion"
-       else if has_seventh chord && distance ≟ seventh_interval chord &&
-         wrap 7 (letter_number bass.letter − letter_number chord.root.letter) ≟ 6
-         then "third-inversion"
+       else if bass_matches_degree chord bass 3 then "first-inversion"
+       else if bass_matches_degree chord bass 5 then "second-inversion"
+       else if bass_matches_degree chord bass 7 then "third-inversion"
        else if any (\tone ⇒ wrap 12 (snd tone) ≟ distance &&
          wrap 7 (cast (fst tone) − 1) ≟
            wrap 7 (letter_number bass.letter − letter_number chord.root.letter))
@@ -340,20 +347,33 @@ canonical_keys : List WrittenKey
 canonical_keys = concatMap (\note ⇒ [Written_key note major_key,
   Written_key note minor_key]) canonical_tonics
 
+spelling_arrivals : WrittenKey → List ChordEvent → Integer
+spelling_arrivals key (before :: after :: remaining) =
+  let contribution = case (before.chord, after.chord) of
+        (Just from, Just to) ⇒ if tonic_chord key to &&
+          (dominant_resolution from to || leading_resolution from to) then 1 else 0
+        _ ⇒ 0
+  in contribution + spelling_arrivals key (after :: remaining)
+spelling_arrivals key _ = 0
+
+spelling_support : List ChordEvent → WrittenKey → Integer
+spelling_support events key =
+  -- Stable tonic-shaped events count once; an actually observed written
+  -- dominant/leading-tone arrival contributes three further evidence units.
+  cast (length (filter (\event ⇒ maybe False (tonic_chord key) event.chord) events)) +
+    3 × spelling_arrivals key events
+
 observed_key_spelling : List ChordEvent → WrittenKey → WrittenKey
 observed_key_spelling events key =
-  let tonic_candidate : Maybe ChordEvent
-      tonic_candidate = find (\event ⇒ case event.chord of
-        Nothing ⇒ False
-        Just chord ⇒ (sounding_pitch chord.root).semitone ≟ (sounding_pitch key.tonic).semitone &&
-          case key.mode of
-            major_key ⇒ is_major chord
-            minor_key ⇒ is_minor chord) events
-  in case tonic_candidate of
-    Just event ⇒ case event.chord of
-      Just chord ⇒ Written_key chord.root key.mode
-      Nothing ⇒ key
-    Nothing ⇒ key
+  let tonic_notes = nubBy same_note (mapMaybe (\event ⇒ case event.chord of
+        Nothing ⇒ Nothing
+        Just chord ⇒
+          let proposed = Written_key chord.root key.mode
+          in if (sounding_pitch chord.root).semitone ≟ (sounding_pitch key.tonic).semitone &&
+            tonic_chord proposed chord then Just chord.root else Nothing) events)
+      choices = map (\note ⇒ Written_key note key.mode) tonic_notes
+  in foldl (\best, candidate ⇒ if spelling_support events candidate > spelling_support events best
+       then candidate else best) key choices
 
 ||| Rank the 24 sounding keys, using an observed tonic's written identity when
 ||| available. This avoids treating C♯ minor as an unobserved D♭-minor spelling.
@@ -437,8 +457,8 @@ rank_keys stage ends events = sortBy (\left,right ⇒ compare right.score left.s
 
 plausible : List KeyEvidence → List WrittenKey
 plausible [] = []
-plausible (best :: rest) = map (.key) (take 4
-  (best :: filter (\candidate ⇒ best.score − candidate.score <= 12) rest))
+plausible (best :: rest) = map (.key)
+  (best :: filter (\candidate ⇒ best.score − candidate.score <= 12) rest)
 
 parse_events : Number → List Text → List ChordEvent
 parse_events index [] = []
@@ -563,12 +583,11 @@ context_readings stage key chord previous following =
 analysed_event : analysis_stage → Maybe WrittenKey → List Number → List ChordEvent →
                  List WrittenKey → Maybe WrittenChord → Maybe WrittenChord → ChordEvent → EventAnalysis
 analysed_event stage declared_key ends window global_keys previous following event =
-  let local = if stage_local stage then take 3
-        (rank_keys cadence_context ends window) else []
+  let local = if stage_local stage then rank_keys cadence_context ends window else []
       contexts : List WrittenKey
       contexts = case declared_key of
         Just key ⇒ [key]
-        Nothing ⇒ take 2 global_keys
+        Nothing ⇒ global_keys
   in case event.chord of
     Nothing ⇒ Event_analysis event.index event.source Nothing "unsupported" "unknown" [] local
     Just chord ⇒
@@ -630,6 +649,7 @@ local_windows (event :: remaining) declared_key ends =
      local_windows remaining declared_key ends
 
 local_change_candidates : List ChordEvent → Maybe WrittenKey → List Number → List LocalChange
+local_change_candidates events Nothing ends = []
 local_change_candidates events declared_key ends =
   let proposed = local_windows events declared_key ends
   -- Retain the first supported local window for each sounding key. Repeated
@@ -660,11 +680,14 @@ analyse_progression stage declared_key ends symbols =
         status = case declared_key of
           Just _ ⇒ "declared-context"
           Nothing ⇒ if null keys then "abstained"
-            else if length keys > 1 then "ambiguous" else "candidate"
+            else case keys of
+              [key] ⇒ if stage_transitions stage && spelling_arrivals key events >= 2
+                then "candidate" else "ambiguous"
+              _ ⇒ "ambiguous"
         cadence_keys : List WrittenKey
         cadence_keys = case declared_key of
           Just key ⇒ [key]
-          Nothing ⇒ take 2 keys
+          Nothing ⇒ keys
         cadences = if stage_cadences stage then
           concatMap (\key ⇒ mapMaybe (\(before,after) ⇒ cadence_for key ends before after)
             (pairs events)) cadence_keys
@@ -672,7 +695,9 @@ analyse_progression stage declared_key ends symbols =
         warnings = ["symbolic-equal-event-histogram", "scores-are-not-probabilities",
           "melody-rhythm-voicing-and-phrase-performance-unobserved"] ++
           (if any (isNothing . (.chord)) events then ["unsupported-events-break-context"] else []) ++
-          (if null ends then ["no-explicit-phrase-boundaries"] else [])
+          (if null ends then ["no-explicit-phrase-boundaries"] else []) ++
+          (if isNothing declared_key && status ≟ "ambiguous"
+            then ["global-home-key-not-established"] else [])
     in Right (Harmonic_analysis
       (analysed_events stage declared_key ends keys [] events)
       ranking keys status cadences

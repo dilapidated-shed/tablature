@@ -1,0 +1,217 @@
+key-status	declared-context
+key	D major	96	75	21	0
+key	B minor	96	75	21	0
+key	F♯ minor	60	54	6	0
+key	A major	60	54	6	0
+key	E minor	54	48	6	0
+key	G major	54	48	6	0
+key	D♭ minor	6	6	0	0
+key	E major	6	6	0	0
+key	C major	-6	-6	0	0
+key	A minor	-6	-6	0	0
+key	D minor	-21	-21	0	0
+key	F major	-21	-21	0	0
+key	A♭ minor	-27	-27	0	0
+key	B major	-27	-27	0	0
+key	G minor	-48	-48	0	0
+key	B♭ major	-48	-48	0	0
+key	E♭ minor	-54	-54	0	0
+key	F♯ major	-54	-54	0	0
+key	D♭ major	-78	-78	0	0
+key	B♭ minor	-78	-78	0	0
+key	C minor	-90	-90	0	0
+key	E♭ major	-90	-90	0	0
+key	F minor	-111	-111	0	0
+key	A♭ major	-111	-111	0	0
+event	0	D	conditional	unspecified
+reading	0	D major	I	diatonic-degree	descriptive	written-root-and-quality;degree-is-not-function
+reading	0	D major	I	tonic-candidate	candidate	context-tonic-triad;phrase-and-melody-not-established
+local-key	0	D major	96
+local-key	0	B minor	96
+local-key	0	F♯ minor	60
+local-key	0	A major	60
+local-key	0	E minor	54
+local-key	0	G major	54
+local-key	0	D♭ minor	6
+local-key	0	E major	6
+local-key	0	C major	-6
+local-key	0	A minor	-6
+local-key	0	D minor	-21
+local-key	0	F major	-21
+local-key	0	A♭ minor	-27
+local-key	0	B major	-27
+local-key	0	G minor	-48
+local-key	0	B♭ major	-48
+local-key	0	E♭ minor	-54
+local-key	0	F♯ major	-54
+local-key	0	D♭ major	-78
+local-key	0	B♭ minor	-78
+local-key	0	C minor	-90
+local-key	0	E♭ major	-90
+local-key	0	F minor	-111
+local-key	0	A♭ major	-111
+event	1	F#m7	conditional	unspecified
+reading	1	D major	iii7	diatonic-degree	descriptive	written-root-and-quality;degree-is-not-function
+local-key	1	D major	96
+local-key	1	B minor	96
+local-key	1	F♯ minor	60
+local-key	1	A major	60
+local-key	1	E minor	54
+local-key	1	G major	54
+local-key	1	D♭ minor	6
+local-key	1	E major	6
+local-key	1	C major	-6
+local-key	1	A minor	-6
+local-key	1	D minor	-21
+local-key	1	F major	-21
+local-key	1	A♭ minor	-27
+local-key	1	B major	-27
+local-key	1	G minor	-48
+local-key	1	B♭ major	-48
+local-key	1	E♭ minor	-54
+local-key	1	F♯ major	-54
+local-key	1	D♭ major	-78
+local-key	1	B♭ minor	-78
+local-key	1	C minor	-90
+local-key	1	E♭ major	-90
+local-key	1	F minor	-111
+local-key	1	A♭ major	-111
+event	2	F#7	supported-candidates	unspecified
+reading	2	D major	III7	unresolved-chromatic	descriptive	written-root-and-quality;degree-is-not-function
+reading	2	D major	V7/vi	secondary-dominant	supported	major-third;written-fifth-resolution;next-chord-is-diatonic-target;tonicization-does-not-establish-modulation
+local-key	2	D major	96
+local-key	2	B minor	96
+local-key	2	F♯ minor	60
+local-key	2	A major	60
+local-key	2	E minor	54
+local-key	2	G major	54
+local-key	2	D♭ minor	6
+local-key	2	E major	6
+local-key	2	C major	-6
+local-key	2	A minor	-6
+local-key	2	D minor	-21
+local-key	2	F major	-21
+local-key	2	A♭ minor	-27
+local-key	2	B major	-27
+local-key	2	G minor	-48
+local-key	2	B♭ major	-48
+local-key	2	E♭ minor	-54
+local-key	2	F♯ major	-54
+local-key	2	D♭ major	-78
+local-key	2	B♭ minor	-78
+local-key	2	C minor	-90
+local-key	2	E♭ major	-90
+local-key	2	F minor	-111
+local-key	2	A♭ major	-111
+event	3	Bm	conditional	unspecified
+reading	3	D major	vi	diatonic-degree	descriptive	written-root-and-quality;degree-is-not-function
+local-key	3	D major	96
+local-key	3	B minor	96
+local-key	3	F♯ minor	60
+local-key	3	A major	60
+local-key	3	E minor	54
+local-key	3	G major	54
+local-key	3	D♭ minor	6
+local-key	3	E major	6
+local-key	3	C major	-6
+local-key	3	A minor	-6
+local-key	3	D minor	-21
+local-key	3	F major	-21
+local-key	3	A♭ minor	-27
+local-key	3	B major	-27
+local-key	3	G minor	-48
+local-key	3	B♭ major	-48
+local-key	3	E♭ minor	-54
+local-key	3	F♯ major	-54
+local-key	3	D♭ major	-78
+local-key	3	B♭ minor	-78
+local-key	3	C minor	-90
+local-key	3	E♭ major	-90
+local-key	3	F minor	-111
+local-key	3	A♭ major	-111
+event	4	G	supported-candidates	unspecified
+reading	4	D major	IV	diatonic-degree	descriptive	written-root-and-quality;degree-is-not-function
+reading	4	D major	IV	predominant	supported	diatonic-ii-or-IV;next-chord-is-context-dominant
+local-key	4	D major	84
+local-key	4	B minor	84
+local-key	4	F♯ minor	48
+local-key	4	A major	48
+local-key	4	E minor	42
+local-key	4	G major	42
+local-key	4	D♭ minor	6
+local-key	4	E major	6
+local-key	4	C major	-6
+local-key	4	A minor	-6
+local-key	4	A♭ minor	-15
+local-key	4	B major	-15
+local-key	4	D minor	-21
+local-key	4	F major	-21
+local-key	4	E♭ minor	-42
+local-key	4	F♯ major	-42
+local-key	4	G minor	-48
+local-key	4	B♭ major	-48
+local-key	4	D♭ major	-66
+local-key	4	B♭ minor	-66
+local-key	4	C minor	-78
+local-key	4	E♭ major	-78
+local-key	4	F minor	-87
+local-key	4	A♭ major	-87
+event	5	A7	supported-candidates	unspecified
+reading	5	D major	V7	diatonic-degree	descriptive	written-root-and-quality;degree-is-not-function
+reading	5	D major	V7	dominant	supported	major-third;written-fifth-resolution;next-chord-is-context-tonic
+local-key	5	D major	72
+local-key	5	B minor	72
+local-key	5	E minor	39
+local-key	5	G major	39
+local-key	5	F♯ minor	36
+local-key	5	A major	36
+local-key	5	C major	0
+local-key	5	A minor	0
+local-key	5	D♭ minor	-6
+local-key	5	E major	-6
+local-key	5	D minor	-15
+local-key	5	F major	-15
+local-key	5	A♭ minor	-18
+local-key	5	B major	-18
+local-key	5	G minor	-33
+local-key	5	B♭ major	-33
+local-key	5	E♭ minor	-36
+local-key	5	F♯ major	-36
+local-key	5	C minor	-54
+local-key	5	E♭ major	-54
+local-key	5	D♭ major	-60
+local-key	5	B♭ minor	-60
+local-key	5	F minor	-72
+local-key	5	A♭ major	-72
+event	6	D	conditional	unspecified
+reading	6	D major	I	diatonic-degree	descriptive	written-root-and-quality;degree-is-not-function
+reading	6	D major	I	tonic-candidate	candidate	context-tonic-triad;phrase-and-melody-not-established
+local-key	6	D major	66
+local-key	6	B minor	51
+local-key	6	E minor	42
+local-key	6	G major	42
+local-key	6	F♯ minor	30
+local-key	6	A major	30
+local-key	6	C major	15
+local-key	6	A minor	15
+local-key	6	D♭ minor	-9
+local-key	6	D minor	-9
+local-key	6	E major	-9
+local-key	6	F major	-9
+local-key	6	G minor	-18
+local-key	6	B♭ major	-18
+local-key	6	A♭ minor	-30
+local-key	6	B major	-30
+local-key	6	C minor	-39
+local-key	6	E♭ major	-39
+local-key	6	E♭ minor	-39
+local-key	6	F♯ major	-39
+local-key	6	D♭ major	-63
+local-key	6	B♭ minor	-63
+local-key	6	F minor	-66
+local-key	6	A♭ major	-66
+cadence	6	D major	dominant-arrival-pattern	False
+limit	symbolic-equal-event-histogram
+limit	scores-are-not-probabilities
+limit	melody-rhythm-voicing-and-phrase-performance-unobserved
+limit	no-explicit-phrase-boundaries

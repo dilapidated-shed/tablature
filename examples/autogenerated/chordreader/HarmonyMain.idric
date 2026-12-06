@@ -12,6 +12,7 @@ import Harmony
 import HarmonyChart
 import HarmonyTests
 import HarmonySourcedTests
+import HarmonyAuditTests
 
 stage_name : analysis_stage → Text
 stage_name pitch_class_only = "pitch"
@@ -77,7 +78,8 @@ show_analysis analysis = row ["key-status", analysis.key_status] ++
   concatMap (\warning ⇒ row ["limit", warning]) analysis.warnings
 
 all_results : List (Text, Bool)
-all_results = development_results ++ challenge_results ++ sourced_results ++ chart_adapter_results
+all_results = development_results ++ challenge_results ++ sourced_results ++
+  audit_results ++ chart_adapter_results
 
 test : IO ()
 test = do
@@ -127,11 +129,11 @@ benchmark_symbols count round =
       sequence = take (minus count 1) (concat (replicate (S count) motif))
   in sequence ++ [if mod (cast round) (the Integer 2) ≟ 0 then "G7" else "G"]
 
-benchmark_sample : Number → Number → analysis_stage → IO ()
-benchmark_sample count round stage = do
+benchmark_sample : Maybe WrittenKey → Number → Number → analysis_stage → IO ()
+benchmark_sample context count round stage = do
   let symbols = benchmark_symbols count round
   start ← clockTime Monotonic
-  case analyse_progression stage Nothing [] symbols of
+  case analyse_progression stage context [] symbols of
     Left problem ⇒ do
       putStrLn ("FAIL\tbenchmark\t" ++ problem)
       exitFailure
@@ -144,11 +146,12 @@ benchmark_sample count round stage = do
       putStr (row [show count, show round, stage_name stage,
         show (toNano finish − toNano start), show consumed])
 
-benchmark : IO ()
-benchmark = do
+benchmark : Maybe WrittenKey → IO ()
+benchmark context = do
   putStrLn "# Host checked Idric/Chez; parse+inference+serialized-result consumption; no Android timing."
+  putStrLn ("# declared_context=" ++ maybe "none" print_key context)
   putStr (row ["events", "round", "stage", "elapsed_ns", "checksum"])
-  traverse_ (\count ⇒ traverse_ (\round ⇒ traverse_ (benchmark_sample count round)
+  traverse_ (\count ⇒ traverse_ (\round ⇒ traverse_ (benchmark_sample context count round)
       [pitch_class_only, chord_transitions, cadence_context, local_context]) [0 .. 4])
     [8, 64, 256, 512]
 
@@ -194,12 +197,17 @@ main = do
   case arguments of
     [_ , "--test"] ⇒ test
     [_ , "--ablation"] ⇒ ablation
-    [_ , "--benchmark"] ⇒ benchmark
+    [_ , "--benchmark"] ⇒ benchmark Nothing
+    [_ , "--benchmark-declared"] ⇒ case parse_key "C major" of
+      Right key ⇒ benchmark (Just key)
+      Left problem ⇒ do
+        putStrLn ("FAIL\tbenchmark context\t" ++ problem)
+        exitFailure
     [_ , "--analyse", stage, key, ends, symbols] ⇒
       print_result (analyse_command stage key ends symbols)
     [_ , "--chart", stage, key, ends, path] ⇒ chart_command stage key ends path
     _ ⇒ do
-      putStrLn "Usage: harmony-prototype --test | --ablation | --benchmark"
+      putStrLn "Usage: harmony-prototype --test | --ablation | --benchmark | --benchmark-declared"
       putStrLn "       harmony-prototype --analyse STAGE KEY PHRASE_ENDS SYMBOLS"
       putStrLn "       harmony-prototype --chart STAGE KEY PHRASE_ENDS CHORD_PASSAGE_FILE"
       putStrLn "STAGE: pitch|transitions|cadences|local. KEY: written major/minor key or -."
