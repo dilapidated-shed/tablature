@@ -1,0 +1,80 @@
+module HarmonyAuditTests
+
+import Data.List
+import Data.Maybe
+import Data.Text
+import Music
+import Key
+import Harmony
+
+||| Counterexamples from a conceptual review after the original synthetic and
+||| sourced expectations were frozen. These cases deliberately test behavior
+||| outside that initial suite. They do not use engine scores as answer keys.
+audit_analysis : analysis_stage → Maybe Text → List Text → Either Text Analysis
+audit_analysis stage Nothing symbols = analyse_progression stage Nothing [] symbols
+audit_analysis stage (Just declared) symbols = do
+  key ← parse_key declared
+  analyse_progression stage (Just key) [] symbols
+
+requires_analysis : (Analysis → Bool) → Either Text Analysis → Bool
+requires_analysis requirement (Right analysis) = requirement analysis
+requires_analysis _ (Left _) = False
+
+requires_event : Number → (EventAnalysis → Bool) → Either Text Analysis → Bool
+requires_event wanted requirement = requires_analysis (\analysis ⇒
+  any (\event ⇒ event.index ≟ wanted && requirement event) analysis.events)
+
+has_arrival : Number → Text → Analysis → Bool
+has_arrival index key analysis = any (\cadence ⇒
+  cadence.arrival_index ≟ index && print_key cadence.key ≟ key &&
+  cadence.kind ≟ "dominant-arrival-pattern") analysis.cadence_candidates
+
+stationary_undeclared : Either Text Analysis
+stationary_undeclared = audit_analysis local_context Nothing ["G7", "C", "G7", "C"]
+
+mixed_written_context : Either Text Analysis
+mixed_written_context = audit_analysis local_context Nothing
+  ["F#7", "Db7", "Gb", "Db7", "Gb"]
+
+retains_full_symbol : Text → Text → EventAnalysis → Bool
+retains_full_symbol original misleading_roman event = event.original ≟ original &&
+  not (any (\reading ⇒ reading.roman ≟ misleading_roman) event.readings)
+
+not_ordinary_leading_seventh : EventAnalysis → Bool
+not_ordinary_leading_seventh event = not (any (\reading ⇒
+  elem reading.roman ["vii°7", "viiø7"] && reading.strength ≟ "supported")
+  event.readings)
+
+public export
+audit_results : List (Text, Bool)
+audit_results =
+  [ ("Undeclared repeated G7 C establishes one tonic without inventing a key change",
+      requires_analysis (\analysis ⇒ null analysis.local_changes &&
+        has_arrival 1 "C major" analysis && has_arrival 3 "C major" analysis)
+        stationary_undeclared)
+  , ("Suspended G7sus4 does not acquire the absent third in a bare V7 label",
+      requires_event 0 (retains_full_symbol "G7sus4" "V7")
+        (audit_analysis local_context (Just "C major") ["G7sus4", "C"]))
+  , ("Altered C7 sharp-five does not lose its alteration in a bare I7 label",
+      requires_event 0 (retains_full_symbol "C7#5/G#" "I7")
+        (audit_analysis local_context (Just "C major") ["C7#5/G#"]))
+  , ("An earlier F-sharp seventh does not erase later written D-flat to G-flat arrivals",
+      requires_analysis (\analysis ⇒
+        has_arrival 2 "G♭ major" analysis && has_arrival 4 "G♭ major" analysis &&
+        map (\event ⇒ event.original) analysis.events ≟
+          ["F#7", "Db7", "Gb", "Db7", "Gb"]) mixed_written_context)
+  , ("Diminished major-seventh symbols are not asserted as ordinary leading sevenths",
+      requires_event 0 not_ordinary_leading_seventh
+        (audit_analysis local_context (Just "C major") ["Bdimmaj7", "C"]) &&
+      requires_event 0 not_ordinary_leading_seventh
+        (audit_analysis local_context (Just "C major") ["Bømaj7", "C"]))
+  , ("Altered fifths retain their second-inversion relation in slash basses",
+      requires_event 0 (\event ⇒ event.bass_role ≟ "second-inversion")
+        (audit_analysis local_context (Just "C major") ["C7#5/G#"]) &&
+      requires_event 0 (\event ⇒ event.bass_role ≟ "second-inversion")
+        (audit_analysis local_context (Just "C major") ["C7b5/Gb"]))
+  , ("A single A-minor chord retains A minor among the ambiguous pitch-only keys",
+      requires_analysis (\analysis ⇒ analysis.key_status ≟ "ambiguous" &&
+        any (\key ⇒ print_key key ≟ "A minor") analysis.plausible_keys)
+        (audit_analysis pitch_class_only Nothing ["Am"]))
+  ]

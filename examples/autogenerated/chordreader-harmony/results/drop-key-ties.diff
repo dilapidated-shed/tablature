@@ -1,0 +1,11 @@
+--- /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/source-snapshot/Harmony.idric	2026-12-06 17:52:14.558334833 +0000
++++ /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/drop_key_ties/source/Harmony.idric	2026-12-06 17:52:37.125234970 +0000
+@@ -457,7 +457,7 @@
+ 
+ plausible : List KeyEvidence → List WrittenKey
+ plausible [] = []
+-plausible (best :: rest) = map (.key)
++plausible (best :: rest) = take 1 $ map (.key)
+   (best :: filter (\candidate ⇒ best.score − candidate.score <= 12) rest)
+ 
+ parse_events : Number → List Text → List ChordEvent

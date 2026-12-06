@@ -1,0 +1,11 @@
+--- /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/source-snapshot/Harmony.idric	2026-12-06 17:52:14.558334833 +0000
++++ /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/root_only_dominant/source/Harmony.idric	2026-12-06 17:52:20.178326108 +0000
+@@ -205,7 +205,7 @@
+ ||| A written fourth upward/fifth downward plus a major third supports an
+ ||| applied-dominant reading. A matching root alone is insufficient.
+ dominant_resolution : WrittenChord → WrittenChord → Bool
+-dominant_resolution from to = dominant_shape from &&
++dominant_resolution from to = simple_shape from &&
+   (is_major to || is_minor to) && root_distance from to ≟ 5 && root_letters from to ≟ 3
+ 
+ leading_resolution : WrittenChord → WrittenChord → Bool

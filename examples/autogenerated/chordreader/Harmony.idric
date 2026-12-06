@@ -1,0 +1,704 @@
+module Harmony
+
+import Data.List
+import Data.Maybe
+import Data.Text
+import Music
+import Key
+
+||| Experimental evidence layers. No layer changes a source chord or declares
+||| a new key on the user's behalf. Scores are inspectable heuristics, not odds.
+public export
+choice analysis_stage one_of
+  pitch_class_only
+  chord_transitions
+  cadence_context
+  local_context
+
+public export
+record KeyEvidence where
+  constructor Key_evidence
+  key : WrittenKey
+  score : Integer
+  pitch_score : Integer
+  transition_score : Integer
+  cadence_score : Integer
+
+public export
+record Reading where
+  constructor Reading_candidate
+  context : WrittenKey
+  roman : Text
+  role : Text
+  strength : Text
+  reasons : List Text
+
+public export
+record EventAnalysis where
+  constructor Event_analysis
+  index : Number
+  original : Text
+  parsed : Maybe WrittenChord
+  status : Text
+  bass_role : Text
+  readings : List Reading
+  local_keys : List KeyEvidence
+
+public export
+record CadenceEvidence where
+  constructor Cadence_evidence
+  arrival_index : Number
+  key : WrittenKey
+  kind : Text
+  phrase_marked : Bool
+
+public export
+record LocalChange where
+  constructor Local_change
+  start_index : Number
+  key : WrittenKey
+  kind : Text
+  window_start : Number
+  window_end : Number
+
+public export
+record Analysis where
+  constructor Harmonic_analysis
+  events : List EventAnalysis
+  key_ranking : List KeyEvidence
+  plausible_keys : List WrittenKey
+  key_status : Text
+  cadence_candidates : List CadenceEvidence
+  local_changes : List LocalChange
+  warnings : List Text
+
+record ChordEvent where
+  constructor Chord_event
+  index : Number
+  source : Text
+  chord : Maybe WrittenChord
+
+at : Number → List a → Maybe a
+at _ [] = Nothing
+at Z (value :: _) = Just value
+at (S index) (_ :: rest) = at index rest
+
+same_mode : key_mode → key_mode → Bool
+same_mode major_key major_key = True
+same_mode minor_key minor_key = True
+same_mode _ _ = False
+
+public export
+same_key : WrittenKey → WrittenKey → Bool
+same_key left right = same_mode left.mode right.mode &&
+  (sounding_pitch left.tonic).semitone ≟ (sounding_pitch right.tonic).semitone
+
+same_note : WrittenNote → WrittenNote → Bool
+same_note left right = letter_number left.letter ≟ letter_number right.letter &&
+  left.accidental ≟ right.accidental
+
+is_major : WrittenChord → Bool
+is_major chord = case chord.quality of
+  major ⇒ isNothing chord.suspension && not (chord.extension ≟ Just 5)
+  _ ⇒ False
+
+is_minor : WrittenChord → Bool
+is_minor chord = case chord.quality of
+  minor ⇒ isNothing chord.suspension && not (chord.extension ≟ Just 5)
+  _ ⇒ False
+
+is_diminished : WrittenChord → Bool
+is_diminished chord = case chord.quality of
+  diminished ⇒ True
+  _ ⇒ False
+
+is_half_diminished : WrittenChord → Bool
+is_half_diminished chord = case chord.quality of
+  half_diminished ⇒ True
+  _ ⇒ False
+
+has_seventh : WrittenChord → Bool
+has_seventh chord = is_half_diminished chord || maybe False (>= 7) chord.extension
+
+ordinary_seventh_chord : WrittenChord → Bool
+ordinary_seventh_chord chord = has_seventh chord && case chord.seventh_kind of
+  ordinary_seventh ⇒ True
+  major_seventh ⇒ False
+
+simple_shape : WrittenChord → Bool
+simple_shape chord = null chord.alterations && null chord.additions &&
+  isNothing chord.suspension && maybe True (\degree ⇒ elem degree [6,7,9,11,13]) chord.extension
+
+dominant_shape : WrittenChord → Bool
+dominant_shape chord = is_major chord && simple_shape chord &&
+  (not (has_seventh chord) || ordinary_seventh_chord chord)
+
+third_interval : WrittenChord → Integer
+third_interval chord = case chord.quality of
+  minor ⇒ 3
+  diminished ⇒ 3
+  half_diminished ⇒ 3
+  _ ⇒ 4
+
+fifth_interval : WrittenChord → Integer
+fifth_interval chord = case chord.quality of
+  diminished ⇒ 6
+  half_diminished ⇒ 6
+  augmented ⇒ 8
+  _ ⇒ 7
+
+seventh_interval : WrittenChord → Integer
+seventh_interval chord = case chord.seventh_kind of
+  major_seventh ⇒ 11
+  ordinary_seventh ⇒ if is_diminished chord then 9 else 10
+
+degree_interval : Number → Integer
+degree_interval degree = case degree of
+  1 ⇒ 0
+  2 ⇒ 2
+  3 ⇒ 4
+  4 ⇒ 5
+  5 ⇒ 7
+  6 ⇒ 9
+  7 ⇒ 10
+  9 ⇒ 2
+  11 ⇒ 5
+  13 ⇒ 9
+  _ ⇒ 0
+
+chord_degrees : WrittenChord → List (Number, Integer)
+chord_degrees chord =
+  let middle = case chord.suspension of
+        Just degree ⇒ (degree, degree_interval degree)
+        Nothing ⇒ (3, third_interval chord)
+      triad = if chord.extension ≟ Just 5 then [(1,0),(5,fifth_interval chord)]
+        else [(1,0), middle, (5,fifth_interval chord)]
+      seventh = if has_seventh chord then [(7,seventh_interval chord)] else []
+      extensions = case chord.extension of
+        Just 6 ⇒ [(6,9)]
+        Just 9 ⇒ [(9,2)]
+        Just 11 ⇒ [(9,2),(11,5)]
+        Just 13 ⇒ [(9,2),(11,5),(13,9)]
+        _ ⇒ []
+      changed = foldl (\tones, alteration ⇒
+        (alteration.degree, degree_interval alteration.degree + alteration.alteration) ::
+        filter (\tone ⇒ not (fst tone ≟ alteration.degree)) tones)
+        (triad ++ seventh ++ extensions) chord.alterations
+  in changed ++ map (\tone ⇒ (tone.degree, degree_interval tone.degree + tone.alteration)) chord.additions
+
+||| Symbolic chord tones, not measured notes, durations, doubling or voicing.
+||| A non-chord slash bass is retained separately; it is not silently made a
+||| chord root or added to the tertian chord's pitch-class histogram.
+public export
+chord_pitch_classes : WrittenChord → List Integer
+chord_pitch_classes chord = nub (map
+  (\tone ⇒ wrap 12 ((sounding_pitch chord.root).semitone + snd tone))
+  (chord_degrees chord))
+
+root_distance : WrittenChord → WrittenChord → Integer
+root_distance from to = wrap 12
+  ((sounding_pitch to.root).semitone − (sounding_pitch from.root).semitone)
+
+root_letters : WrittenChord → WrittenChord → Integer
+root_letters from to = wrap 7 (letter_number to.root.letter − letter_number from.root.letter)
+
+||| A written fourth upward/fifth downward plus a major third supports an
+||| applied-dominant reading. A matching root alone is insufficient.
+dominant_resolution : WrittenChord → WrittenChord → Bool
+dominant_resolution from to = dominant_shape from &&
+  (is_major to || is_minor to) && root_distance from to ≟ 5 && root_letters from to ≟ 3
+
+leading_resolution : WrittenChord → WrittenChord → Bool
+leading_resolution from to = (is_diminished from || is_half_diminished from) &&
+  simple_shape from && maybe True (≟ 7) from.extension &&
+  (case from.seventh_kind of
+    ordinary_seventh ⇒ True
+    major_seventh ⇒ False) && (is_major to || is_minor to) &&
+  root_distance from to ≟ 1 && root_letters from to ≟ 1
+
+tonic_chord : WrittenKey → WrittenChord → Bool
+tonic_chord key chord = same_note key.tonic chord.root && simple_shape chord &&
+  case key.mode of
+    major_key ⇒ is_major chord && (not (has_seventh chord) ||
+      case chord.seventh_kind of
+        major_seventh ⇒ True
+        ordinary_seventh ⇒ False)
+    minor_key ⇒ is_minor chord
+
+degree_number : WrittenKey → WrittenChord → Number
+degree_number key chord = cast (1 + wrap 7
+  (letter_number chord.root.letter − letter_number key.tonic.letter))
+
+root_is_degree : WrittenKey → Number → WrittenChord → Bool
+root_is_degree key degree chord =
+  maybe False (\note ⇒ same_note note chord.root) (diatonic_note key degree)
+
+expected_quality : key_mode → Number → chord_quality
+expected_quality major_key degree = case degree of
+  2 ⇒ minor
+  3 ⇒ minor
+  6 ⇒ minor
+  7 ⇒ diminished
+  _ ⇒ major
+expected_quality minor_key degree = case degree of
+  1 ⇒ minor
+  2 ⇒ diminished
+  4 ⇒ minor
+  5 ⇒ minor
+  _ ⇒ major
+
+quality_equal : chord_quality → chord_quality → Bool
+quality_equal major major = True
+quality_equal minor minor = True
+quality_equal diminished diminished = True
+quality_equal half_diminished half_diminished = True
+quality_equal augmented augmented = True
+quality_equal _ _ = False
+
+diatonic_chord : WrittenKey → WrittenChord → Bool
+diatonic_chord key chord =
+  let degree = degree_number key chord
+      expected = expected_quality key.mode degree
+      quality_fits = quality_equal chord.quality expected ||
+        (quality_equal expected diminished && is_half_diminished chord)
+      scale = map (\note ⇒ (sounding_pitch note).semitone) (key_signature_notes key)
+  in root_is_degree key degree chord && quality_fits && simple_shape chord &&
+     all (\pitch ⇒ elem pitch scale) (chord_pitch_classes chord)
+
+roman_degree : Bool → Number → Text
+roman_degree small degree = if small then case degree of
+  1 ⇒ "i"
+  2 ⇒ "ii"
+  3 ⇒ "iii"
+  4 ⇒ "iv"
+  5 ⇒ "v"
+  6 ⇒ "vi"
+  _ ⇒ "vii"
+  else case degree of
+    1 ⇒ "I"
+    2 ⇒ "II"
+    3 ⇒ "III"
+    4 ⇒ "IV"
+    5 ⇒ "V"
+    6 ⇒ "VI"
+    _ ⇒ "VII"
+
+alteration_text : Integer → Text
+alteration_text amount =
+  if amount < 0 then pack (replicate (cast (negate amount)) '♭')
+  else pack (replicate (cast amount) '♯')
+
+||| Root letter and accidental remain distinct from their pitch-class image.
+||| This descriptive degree label does not establish a functional role.
+public export
+roman_location : WrittenKey → WrittenChord → Text
+roman_location key chord =
+  let degree = degree_number key chord
+      alteration = case diatonic_note key degree of
+        Nothing ⇒ 0
+        Just note ⇒ chord.root.accidental − note.accidental
+      small = quality_equal chord.quality minor || is_diminished chord || is_half_diminished chord
+      quality = if is_diminished chord then "°"
+        else if is_half_diminished chord then "ø" else case chord.quality of
+          augmented ⇒ "+"
+          _ ⇒ ""
+      extension = (case chord.seventh_kind of
+        major_seventh ⇒ if has_seventh chord then "Δ" else ""
+        ordinary_seventh ⇒ "") ++ maybe "" show chord.extension
+      additions = concat (map (\tone ⇒ "add" ++ alteration_text tone.alteration ++ show tone.degree)
+        chord.additions)
+      suspension = maybe "" (\degree ⇒ "sus" ++ show degree) chord.suspension
+      alterations = concat (map (\tone ⇒ alteration_text tone.alteration ++ show tone.degree)
+        chord.alterations)
+  in alteration_text alteration ++ roman_degree small degree ++ quality ++ extension ++
+     additions ++ suspension ++ alterations
+
+bass_matches_degree : WrittenChord → WrittenNote → Number → Bool
+bass_matches_degree chord bass degree =
+  let distance = wrap 12 ((sounding_pitch bass).semitone − (sounding_pitch chord.root).semitone)
+      letters = wrap 7 (letter_number bass.letter − letter_number chord.root.letter)
+  in letters ≟ wrap 7 (cast degree − 1) &&
+     any (\tone ⇒ fst tone ≟ degree && wrap 12 (snd tone) ≟ distance) (chord_degrees chord)
+
+bass_description : WrittenChord → Text
+bass_description chord = case chord.bass of
+  Nothing ⇒ "unspecified"
+  Just bass ⇒
+    let distance = wrap 12 ((sounding_pitch bass).semitone − (sounding_pitch chord.root).semitone)
+    in if not (elem (sounding_pitch bass).semitone (chord_pitch_classes chord)) then "nonchord-bass"
+       else if same_note bass chord.root then "root-bass"
+       else if bass_matches_degree chord bass 3 then "first-inversion"
+       else if bass_matches_degree chord bass 5 then "second-inversion"
+       else if bass_matches_degree chord bass 7 then "third-inversion"
+       else if any (\tone ⇒ wrap 12 (snd tone) ≟ distance &&
+         wrap 7 (cast (fst tone) − 1) ≟
+           wrap 7 (letter_number bass.letter − letter_number chord.root.letter))
+         (chord_degrees chord)
+         then "chord-tone-bass" else "enharmonic-chord-bass"
+
+canonical_tonics : List WrittenNote
+canonical_tonics = [Written_note c_note 0, Written_note d_note (-1),
+  Written_note d_note 0, Written_note e_note (-1), Written_note e_note 0,
+  Written_note f_note 0, Written_note f_note 1, Written_note g_note 0,
+  Written_note a_note (-1), Written_note a_note 0, Written_note b_note (-1),
+  Written_note b_note 0]
+
+canonical_keys : List WrittenKey
+canonical_keys = concatMap (\note ⇒ [Written_key note major_key,
+  Written_key note minor_key]) canonical_tonics
+
+spelling_arrivals : WrittenKey → List ChordEvent → Integer
+spelling_arrivals key (before :: after :: remaining) =
+  let contribution = case (before.chord, after.chord) of
+        (Just from, Just to) ⇒ if tonic_chord key to &&
+          (dominant_resolution from to || leading_resolution from to) then 1 else 0
+        _ ⇒ 0
+  in contribution + spelling_arrivals key (after :: remaining)
+spelling_arrivals key _ = 0
+
+spelling_support : List ChordEvent → WrittenKey → Integer
+spelling_support events key =
+  -- Stable tonic-shaped events count once; an actually observed written
+  -- dominant/leading-tone arrival contributes three further evidence units.
+  cast (length (filter (\event ⇒ maybe False (tonic_chord key) event.chord) events)) +
+    3 × spelling_arrivals key events
+
+observed_key_spelling : List ChordEvent → WrittenKey → WrittenKey
+observed_key_spelling events key =
+  let tonic_notes = nubBy same_note (mapMaybe (\event ⇒ case event.chord of
+        Nothing ⇒ Nothing
+        Just chord ⇒
+          let proposed = Written_key chord.root key.mode
+          in if (sounding_pitch chord.root).semitone ≟ (sounding_pitch key.tonic).semitone &&
+            tonic_chord proposed chord then Just chord.root else Nothing) events)
+      choices = map (\note ⇒ Written_key note key.mode) tonic_notes
+  in foldl (\best, candidate ⇒ if spelling_support events candidate > spelling_support events best
+       then candidate else best) key choices
+
+||| Rank the 24 sounding keys, using an observed tonic's written identity when
+||| available. This avoids treating C♯ minor as an unobserved D♭-minor spelling.
+candidate_keys : List ChordEvent → List WrittenKey
+candidate_keys events = map (observed_key_spelling events) canonical_keys
+
+pitch_score_for : WrittenKey → List ChordEvent → Integer
+pitch_score_for key events =
+  let scale = map (\note ⇒ (sounding_pitch note).semitone) (key_signature_notes key)
+  in sum (map (\event ⇒ case event.chord of
+    Nothing ⇒ 0
+    Just chord ⇒
+      let pitches = chord_pitch_classes chord
+          fit = sum (map (\pitch ⇒ if elem pitch scale then 1 else -2) pitches)
+      -- Twelve units per chord event prevent sevenths automatically counting
+      -- more than triads. No rhythm or duration has been supplied.
+      in (12 × fit) `div` max 1 (cast (length pitches))) events)
+
+stage_transitions : analysis_stage → Bool
+stage_transitions pitch_class_only = False
+stage_transitions _ = True
+
+stage_cadences : analysis_stage → Bool
+stage_cadences cadence_context = True
+stage_cadences local_context = True
+stage_cadences _ = False
+
+stage_local : analysis_stage → Bool
+stage_local local_context = True
+stage_local _ = False
+
+pairs : List a → List (a,a)
+pairs (first :: second :: rest) = (first,second) :: pairs (second :: rest)
+pairs _ = []
+
+transition_evidence : WrittenKey → ChordEvent → ChordEvent → Integer
+transition_evidence key before after = case (before.chord, after.chord) of
+  (Just from, Just to) ⇒
+    if dominant_resolution from to && tonic_chord key to then 18
+    else if leading_resolution from to && tonic_chord key to then 14
+    else if root_is_degree key 2 from && root_is_degree key 5 to &&
+      diatonic_chord key from && dominant_shape to then 7
+    else if root_is_degree key 4 from && tonic_chord key to && is_major from then 5
+    else if dominant_resolution from to && diatonic_chord key to then 3
+    else 0
+  _ ⇒ 0
+
+cadence_for : WrittenKey → List Number → ChordEvent → ChordEvent → Maybe CadenceEvidence
+cadence_for key ends before after = case (before.chord, after.chord) of
+  (Just from, Just to) ⇒
+    let marked = elem after.index ends
+        label = if marked then "cadence-candidate" else "arrival-pattern"
+    in if dominant_resolution from to && tonic_chord key to
+       then Just (Cadence_evidence after.index key ("dominant-" ++ label) marked)
+       else if leading_resolution from to && tonic_chord key to
+       then Just (Cadence_evidence after.index key ("leading-tone-" ++ label) marked)
+       else if root_is_degree key 4 from && is_major from && tonic_chord key to
+       then Just (Cadence_evidence after.index key ("plagal-" ++ label) marked)
+       else if root_is_degree key 5 from && dominant_shape from &&
+         root_is_degree key 6 to && diatonic_chord key to
+       then Just (Cadence_evidence after.index key ("deceptive-" ++ label) marked)
+       else Nothing
+  _ ⇒ Nothing
+
+rank_key : analysis_stage → List Number → List ChordEvent → WrittenKey → KeyEvidence
+rank_key stage ends events key =
+  let pitch = pitch_score_for key events
+      transition = if stage_transitions stage
+        then sum (map (\(before,after) ⇒ transition_evidence key before after) (pairs events))
+        else 0
+      cadence = if stage_cadences stage
+        then sum (map (\(before,after) ⇒ case cadence_for key ends before after of
+          Just evidence ⇒ if evidence.phrase_marked then 18 else 0
+          Nothing ⇒ 0) (pairs events))
+        else 0
+  in Key_evidence key (pitch + transition + cadence) pitch transition cadence
+
+rank_keys : analysis_stage → List Number → List ChordEvent → List KeyEvidence
+rank_keys stage ends events = sortBy (\left,right ⇒ compare right.score left.score)
+  (map (rank_key stage ends events) (candidate_keys events))
+
+plausible : List KeyEvidence → List WrittenKey
+plausible [] = []
+plausible (best :: rest) = map (.key)
+  (best :: filter (\candidate ⇒ best.score − candidate.score <= 12) rest)
+
+parse_events : Number → List Text → List ChordEvent
+parse_events index [] = []
+parse_events index (source :: rest) =
+  Chord_event index source (case parse_chord source of
+    Left _ ⇒ Nothing
+    Right chord ⇒ Just chord) :: parse_events (S index) rest
+
+basic_reading : WrittenKey → WrittenChord → Reading
+basic_reading key chord = Reading_candidate key (roman_location key chord)
+  (if diatonic_chord key chord then "diatonic-degree" else "unresolved-chromatic")
+  "descriptive" ["written-root-and-quality", "degree-is-not-function"]
+
+functional_reading : WrittenKey → WrittenChord → Text → Text → List Text → Reading
+functional_reading key chord role strength reasons =
+  Reading_candidate key (roman_location key chord) role strength reasons
+
+target_degree : WrittenKey → WrittenChord → Text
+target_degree key chord = roman_degree (is_minor chord) (degree_number key chord)
+
+dominant_roman : WrittenChord → Text
+dominant_roman chord = "V" ++ if has_seventh chord then "7" else ""
+
+resolution_readings : WrittenKey → WrittenChord → Maybe WrittenChord → List Reading
+resolution_readings key chord Nothing = []
+resolution_readings key chord (Just following) =
+  if dominant_resolution chord following then
+    if tonic_chord key following then
+      [functional_reading key chord "dominant" "supported"
+        ["major-third", "written-fifth-resolution", "next-chord-is-context-tonic"]]
+    else if diatonic_chord key following then
+      [Reading_candidate key (dominant_roman chord ++ "/" ++ target_degree key following)
+        "secondary-dominant" "supported"
+        ["major-third", "written-fifth-resolution", "next-chord-is-diatonic-target",
+         "tonicization-does-not-establish-modulation"]]
+    else [functional_reading key chord "local-dominant" "candidate"
+      ["written-fifth-resolution", "target-outside-context", "local-key-undetermined"]]
+  else if leading_resolution chord following &&
+    (tonic_chord key following || diatonic_chord key following) then
+    [Reading_candidate key
+      ("vii" ++ (if is_half_diminished chord then "ø7" else if has_seventh chord then "°7" else "°") ++
+        (if tonic_chord key following then "" else "/" ++ target_degree key following))
+      (if tonic_chord key following then "leading-tone-dominant" else "secondary-leading-tone")
+      "supported" ["written-leading-tone-resolution", "chord-quality",
+        "voicing-unobserved"]]
+  else if leading_resolution chord following then
+    [functional_reading key chord "local-leading-tone" "candidate"
+      ["written-leading-tone-resolution", "target-outside-context", "local-key-undetermined"]]
+  else []
+
+unresolved_dominants : WrittenKey → WrittenChord → List Reading
+unresolved_dominants key chord =
+  if dominant_shape chord && ordinary_seventh_chord chord then
+    let targets = filter (\degree ⇒ case diatonic_note key degree of
+          Nothing ⇒ False
+          Just note ⇒
+            let target = Written_chord note (expected_quality key.mode degree)
+                  Nothing ordinary_seventh [] [] Nothing Nothing
+            in dominant_resolution chord target) [1 .. 7]
+    in map (\degree ⇒ Reading_candidate key
+      (dominant_roman chord ++ if degree ≟ 1 then "" else "/" ++
+        roman_degree (quality_equal (expected_quality key.mode degree) minor) degree)
+      (if degree ≟ 1 then "unresolved-dominant" else "unresolved-secondary-dominant")
+      "candidate" ["dominant-seventh-shape", "no-observed-target-resolution"])
+      targets
+  else []
+
+parallel_key : WrittenKey → WrittenKey
+parallel_key key = Written_key key.tonic (case key.mode of
+  major_key ⇒ minor_key
+  minor_key ⇒ major_key)
+
+mixture_readings : WrittenKey → WrittenChord → List Reading
+mixture_readings key chord =
+  if not (diatonic_chord key chord) && diatonic_chord (parallel_key key) chord then
+    [functional_reading key chord "borrowed-chord" "candidate"
+      ["parallel-mode-membership", "modal-context-remains-possible"],
+     Reading_candidate (parallel_key key) (roman_location (parallel_key key) chord)
+      "parallel-mode-context" "candidate" ["same-tonic-other-mode", "no-key-change-established"]]
+  else []
+
+diminished_readings : WrittenKey → WrittenChord → Maybe WrittenChord → Maybe WrittenChord → List Reading
+diminished_readings key chord previous following =
+  let intervals = map (\pitch ⇒ wrap 12 (pitch − (sounding_pitch chord.root).semitone))
+        (chord_pitch_classes chord)
+  in if is_diminished chord && length intervals ≟ 4 && all (\pitch ⇒ elem pitch [0,3,6,9]) intervals then
+    let symmetry = [functional_reading key chord "diminished-symmetry" "ambiguous"
+          ["four-equal-minor-thirds", "pitch-class-set-does-not-identify-root-function"]]
+        common = case (previous,following) of
+          (Just before, Just after) ⇒
+            if (sounding_pitch before.root).semitone ≟ (sounding_pitch after.root).semitone &&
+              elem (sounding_pitch after.root).semitone (chord_pitch_classes chord)
+            then [functional_reading key chord "common-tone-diminished" "candidate"
+              ["flanking-root-return", "shared-tonic-pitch", "actual-voice-leading-unobserved"]]
+            else []
+          _ ⇒ []
+    in symmetry ++ common
+  else []
+
+context_readings : analysis_stage → WrittenKey → WrittenChord → Maybe WrittenChord →
+                   Maybe WrittenChord → List Reading
+context_readings stage key chord previous following =
+  let base = [basic_reading key chord]
+      resolutions = if stage_transitions stage then resolution_readings key chord following else []
+      dominant = if stage_transitions stage && null resolutions
+        then unresolved_dominants key chord else []
+      tonic = if stage_transitions stage && tonic_chord key chord then
+        [functional_reading key chord "tonic-candidate" "candidate"
+          ["context-tonic-triad", "phrase-and-melody-not-established"]] else []
+      predominant = if stage_transitions stage && diatonic_chord key chord then
+        case following of
+          Just next ⇒ if (root_is_degree key 2 chord || root_is_degree key 4 chord) &&
+            root_is_degree key 5 next && dominant_shape next then
+            [functional_reading key chord "predominant" "supported"
+              ["diatonic-ii-or-IV", "next-chord-is-context-dominant"]] else []
+          Nothing ⇒ []
+        else []
+  in base ++ tonic ++ predominant ++ resolutions ++ dominant ++
+     (if stage_local stage then mixture_readings key chord ++
+        diminished_readings key chord previous following else [])
+
+analysed_event : analysis_stage → Maybe WrittenKey → List Number → List ChordEvent →
+                 List WrittenKey → Maybe WrittenChord → Maybe WrittenChord → ChordEvent → EventAnalysis
+analysed_event stage declared_key ends window global_keys previous following event =
+  let local = if stage_local stage then rank_keys cadence_context ends window else []
+      contexts : List WrittenKey
+      contexts = case declared_key of
+        Just key ⇒ [key]
+        Nothing ⇒ global_keys
+  in case event.chord of
+    Nothing ⇒ Event_analysis event.index event.source Nothing "unsupported" "unknown" [] local
+    Just chord ⇒
+      let readings = concatMap (\key ⇒ context_readings stage key chord previous following) contexts
+          status = if null contexts then "abstained"
+            else if any (\reading ⇒ reading.strength ≟ "supported") readings
+              then "supported-candidates"
+            else if all (\reading ⇒ reading.role ≟ "unresolved-chromatic") readings
+              then "abstained" else "conditional"
+      in Event_analysis event.index event.source event.chord status
+           (bass_description chord) readings local
+
+||| Carry at most three earlier events rather than repeatedly indexing the
+||| whole chart. Every local window has at most eight events. Invalid symbols
+||| remain in the window and interrupt adjacent evidence.
+analysed_events : analysis_stage → Maybe WrittenKey → List Number → List WrittenKey →
+                  List ChordEvent → List ChordEvent → List EventAnalysis
+analysed_events stage declared_key ends global_keys earlier [] = []
+analysed_events stage declared_key ends global_keys earlier (event :: remaining) =
+  let preceding = reverse (take 3 earlier)
+      window = preceding ++ take (minus 8 (length preceding)) (event :: remaining)
+      previous : Maybe WrittenChord
+      previous = case earlier of
+        before :: _ ⇒ before.chord
+        [] ⇒ Nothing
+      following : Maybe WrittenChord
+      following = case remaining of
+        after :: _ ⇒ after.chord
+        [] ⇒ Nothing
+  in analysed_event stage declared_key ends window global_keys previous following event ::
+     analysed_events stage declared_key ends global_keys (take 3 (event :: earlier)) remaining
+
+local_window_change : List ChordEvent → Maybe WrittenKey → List Number → WrittenKey → Maybe LocalChange
+local_window_change window declared_key ends key =
+  let arrivals = mapMaybe (\(before,after) ⇒
+        case cadence_for key ends before after of
+          Just evidence ⇒ if evidence.kind ≟ "dominant-cadence-candidate" ||
+            evidence.kind ≟ "dominant-arrival-pattern" then Just evidence.arrival_index else Nothing
+          Nothing ⇒ Nothing) (pairs window)
+      tonic_count = length (filter (\event ⇒ maybe False (tonic_chord key) event.chord) window)
+      fitting_count = length (filter (\event ⇒ maybe False (diatonic_chord key) event.chord) window)
+      uninterrupted = all (isJust . (.chord)) window
+      home_differs : Bool
+      home_differs = case declared_key of
+        Just home ⇒ not (same_key home key)
+        Nothing ⇒ True
+  in case (window,arrivals) of
+    (beginning :: _, first :: second :: _) ⇒
+      if home_differs && uninterrupted && tonic_count >= 2 && fitting_count >= 4 && second > first
+      then Just (Local_change first key "extended-tonicization-or-modulation-candidate"
+        beginning.index (beginning.index + minus (length window) 1)) else Nothing
+    _ ⇒ Nothing
+
+local_windows : List ChordEvent → Maybe WrittenKey → List Number → List LocalChange
+local_windows [] declared_key ends = []
+local_windows (event :: remaining) declared_key ends =
+  let window = take 8 (event :: remaining)
+  in mapMaybe (local_window_change window declared_key ends) (candidate_keys window) ++
+     local_windows remaining declared_key ends
+
+local_change_candidates : List ChordEvent → Maybe WrittenKey → List Number → List LocalChange
+local_change_candidates events Nothing ends = []
+local_change_candidates events declared_key ends =
+  let proposed = local_windows events declared_key ends
+  -- Retain the first supported local window for each sounding key. Repeated
+  -- windows are corroboration of the same candidate, not independent results.
+  in foldl (\found, change ⇒
+       if any (\previous ⇒ same_key previous.key change.key) found then found
+       else found ++ [change]) [] proposed
+
+||| Deliberately bounded prototype: explicit symbol sequence, optional declared
+||| context and explicit phrase ends. No text rewrite, audio, remote service,
+||| learned weights, guessed duration or automatic repeat expansion occurs.
+public export
+analyse_progression : analysis_stage → Maybe WrittenKey → List Number → List Text →
+                      Either Text Analysis
+analyse_progression stage declared_key ends symbols =
+  if length (take 513 symbols) > 512 then Left "At most 512 chord events are supported"
+  else if any (\symbol ⇒ length (take 257 (unpack symbol)) > 256) symbols
+    then Left "At most 256 characters per chord event are supported"
+  else if length (take 513 ends) > 512 then Left "At most 512 phrase ends are supported"
+  else if any (\index ⇒ index >= length symbols) ends
+    then Left "Phrase end lies outside the supplied progression"
+  else
+    let events = parse_events 0 symbols
+        ranking = rank_keys stage ends events
+        keys : List WrittenKey
+        keys = if null (filter (isJust . (.chord)) events) then [] else plausible ranking
+        status : Text
+        status = case declared_key of
+          Just _ ⇒ "declared-context"
+          Nothing ⇒ if null keys then "abstained"
+            else case keys of
+              [key] ⇒ if stage_transitions stage && spelling_arrivals key events >= 2
+                then "candidate" else "ambiguous"
+              _ ⇒ "ambiguous"
+        cadence_keys : List WrittenKey
+        cadence_keys = case declared_key of
+          Just key ⇒ [key]
+          Nothing ⇒ keys
+        cadences = if stage_cadences stage then
+          concatMap (\key ⇒ mapMaybe (\(before,after) ⇒ cadence_for key ends before after)
+            (pairs events)) cadence_keys
+          else []
+        warnings = ["symbolic-equal-event-histogram", "scores-are-not-probabilities",
+          "melody-rhythm-voicing-and-phrase-performance-unobserved"] ++
+          (if any (isNothing . (.chord)) events then ["unsupported-events-break-context"] else []) ++
+          (if null ends then ["no-explicit-phrase-boundaries"] else []) ++
+          (if isNothing declared_key && status ≟ "ambiguous"
+            then ["global-home-key-not-established"] else [])
+    in Right (Harmonic_analysis
+      (analysed_events stage declared_key ends keys [] events)
+      ranking keys status cadences
+      (if stage_local stage then local_change_candidates events declared_key ends else []) warnings)

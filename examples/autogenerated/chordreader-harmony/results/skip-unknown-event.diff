@@ -1,0 +1,11 @@
+--- /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/source-snapshot/Harmony.idric	2026-12-06 17:52:14.558334833 +0000
++++ /workspace/scratch/45ad5fe64e65/tablature/build/harmony-mutations-final/skip_unknown_event/source/Harmony.idric	2026-12-06 17:52:25.747097554 +0000
+@@ -614,7 +614,7 @@
+         before :: _ ⇒ before.chord
+         [] ⇒ Nothing
+       following : Maybe WrittenChord
+-      following = case remaining of
++      following = case filter (isJust . (.chord)) remaining of
+         after :: _ ⇒ after.chord
+         [] ⇒ Nothing
+   in analysed_event stage declared_key ends window global_keys previous following event ::
