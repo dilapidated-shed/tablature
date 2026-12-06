@@ -14,6 +14,10 @@ local initial=application.encode({size=20,speed=24,instrument="Guitar",songs={
 local files={["library.txt"]=initial}
 local calls={j=0,b=0,c=0,v=0,u=0,n=0,k=0,write=0,present=0}
 local model,position=nil,0
+local function has_action(id)
+  for _,action in ipairs(model.actions) do if action.id == id then return true end end
+  return false
+end
 local reject_validation,reject_render,reject_recognition=false,false,false
 local function take_field(text,at)
   local colon=assert(text:find(":",at,true))
@@ -100,6 +104,13 @@ assert(calls.present == 1,"Initial resume rebuilt an unchanged successful presen
 for _=1,10 do app.event("resume","","") end
 assert(calls.present == 1 and calls.j == 1 and calls.v == 1 and calls.write == 0,
   "Unchanged resumes repeated startup work")
+assert(has_action("chord-changes") and not has_action("chord:Am"),"The chord list must start collapsed")
+app.event("chord-changes","","")
+assert(has_action("chord:Am"),"Expanding the chord list lost the checked chord action")
+app.event("chord-changes","","")
+assert(not has_action("chord:Am"),"Collapsing the chord list left its actions visible")
+assert(calls.j == 1 and calls.v == 1 and calls.write == 0,
+  "Chord disclosure repeated rendering, validation or persistence")
 app.event("scroll","","")
 for _=1,100 do app.event("scroll","","") end
 assert(calls.v == 1 and calls.write == 0,"Read-only toggles must not validate/write")

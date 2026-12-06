@@ -414,6 +414,97 @@ self_test = do
     (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
   require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
 
+-- New imports and successful cleanup start at the top of the reader. Search
+-- its actual scrollable controls rather than assuming their pixel positions.
+reveal_reader_control : Target → Text → Number → IO Text
+reveal_reader_control target control Z = fail_check ("Reader control is not reachable: " ++ control)
+reveal_reader_control target control (S attempts) = do
+  xml ← ui target
+  case button_position control xml of
+    Just _ ⇒ pure xml
+    Nothing ⇒ case matching_rectangle "class" "android.widget.ScrollView" xml of
+      Nothing ⇒ fail_check ("Reader control and scroll view are absent: " ++ control)
+      Just bounds ⇒ do
+        swipe_chart target bounds True
+        sleep 1
+        reveal_reader_control target control attempts
+
+exercise_cleanup : Target → Text → IO ()
+exercise_cleanup target nonce = do
+  before ← stored target
+  require "Automatic cleanup defaults on for the upgraded library" before.auto_cleanup
+  let automatic_title = "Cleanup automatic " ++ nonce
+  let manual_title = "Cleanup manual " ++ nonce
+  -- Independently written synthetic input: one complete video wrapper,
+  -- Unicode chords, chord-free prose, tabs, CRLF, and no final newline.
+  let opening = "C♯\tG/B\r\nA synthetic lyric without chord symbols.\r\n"
+  let ending = "[Chorus]\r\nF𝄪m\r\nThe final line stays as written."
+  let widget = "Powered By 10 Sec Synthetic clip NextStaySkip Ad\r\n\r\n" ++
+        "An invented headlineNOW\r\n PLAYINGAnother invented headlineNOW\r\n" ++
+        "PLAYING Arrow Left #1 Icon Created with Sketch. Arrow right #1 Icon Created with Sketch.\r\n"
+  let source = opening ++ widget ++ ending
+  let cleaned = opening ++ ending
+  import_text target (automatic_title ++ ".txt") source
+  imported ← stored target
+  Just automatic ← pure (find_song automatic_title imported)
+    | Nothing ⇒ fail_check "Automatic cleanup import did not save its song"
+  require "Imported chart removes only the complete synthetic advertisement"
+    (automatic.document.source ≟ cleaned)
+  require "Automatic cleanup retains the exact original in the durable library"
+    (original_chart automatic.identifier imported ≟ Just source)
+  ignore (remote target ["am", "force-stop", package_name])
+  start_application target
+  reopened ← stored target
+  require "Cleaned chart and its original survive process death"
+    (map (\song ⇒ song.document.source) (find_song automatic_title reopened) ≟ Just cleaned &&
+     original_chart automatic.identifier reopened ≟ Just source)
+  restore_view ← reveal_reader_control target "revert-original" 5
+  require "Revert original is visible after restart"
+    (isInfixOf "Revert original" restore_view)
+  click target "revert-original"
+  restored ← stored target
+  require "The actual Revert original control restores exact source bytes"
+    (map (\song ⇒ song.document.source) (find_song automatic_title restored) ≟ Just source &&
+     original_chart automatic.identifier restored ≟ Just source)
+
+  click target "settings"
+  click target "auto-cleanup"
+  disabled ← stored target
+  require "The actual automatic-cleanup control persists off" (not disabled.auto_cleanup)
+  ignore (remote target ["am", "force-stop", package_name])
+  start_application target
+  disabled_reopened ← stored target
+  require "Automatic cleanup stays off after process death" (not disabled_reopened.auto_cleanup)
+  import_text target (manual_title ++ ".txt") source
+  uncleaned ← stored target
+  Just manual ← pure (find_song manual_title uncleaned)
+    | Nothing ⇒ fail_check "Import with automatic cleanup off did not save its song"
+  require "Automatic cleanup off preserves the entire imported source"
+    (manual.document.source ≟ source && isNothing (original_chart manual.identifier uncleaned))
+  ignore (reveal_reader_control target "clean-up" 5)
+  click target "clean-up"
+  manually_cleaned ← stored target
+  require "Manual Clean up remains available while automatic cleanup is off"
+    (not manually_cleaned.auto_cleanup &&
+     map (\song ⇒ song.document.source) (find_song manual_title manually_cleaned) ≟ Just cleaned &&
+     original_chart manual.identifier manually_cleaned ≟ Just source)
+  ignore (reveal_reader_control target "revert-original" 5)
+  click target "revert-original"
+  manually_restored ← stored target
+  require "Manual cleanup also reverts to the exact original"
+    (map (\song ⇒ song.document.source) (find_song manual_title manually_restored) ≟ Just source)
+  require "Cleanup and reverting preserve all preexisting song sources"
+    (all (\song ⇒ map (\found ⇒ (found.document.title, found.document.source))
+       (find (\found ⇒ found.identifier ≟ song.identifier) manually_restored.songs) ≟
+         Just (song.document.title, song.document.source)) before.songs)
+  require "Cleanup and reverting preserve every existing setlist"
+    (map (\list ⇒ (list.name, list.song_identifiers)) manually_restored.setlists ≟
+     map (\list ⇒ (list.name, list.song_identifiers)) before.setlists)
+  click target "settings"
+  click target "auto-cleanup"
+  enabled ← stored target
+  require "The automatic-cleanup setting can be restored on" enabled.auto_cleanup
+
 accept : Target → Text → Text → Text → Text → Text → Text → IO ()
 accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   qemu ← remote target ["getprop", "ro.kernel.qemu"]
@@ -513,6 +604,12 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   displayed ← ui target
   require "Installed semitone button favors simple, chord-consistent spellings"
     (isInfixOf "D7♭9 F♯Δ7 B♭/D C♯ A" displayed && not (isInfixOf "♯♯" displayed))
+  require "The whole-song chord list starts collapsed"
+    (not (isInfixOf "content-desc=\"chord:" displayed))
+  click target "chord-changes"
+  expanded_chords ← ui target
+  require "Expanding Chord changes reveals the checked chord buttons"
+    (isInfixOf "content-desc=\"chord:A\"" expanded_chords)
   click target "chord:A"
   transposed_diagram ← ui target
   require "Transposed A-flat opens the sounding A fingering"
@@ -653,8 +750,32 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "save"
   from_document ← stored target
   require "Document result callback saves another complete setlist" (length from_document.setlists ≟ S (length final.setlists))
+  Just second ← pure (find_song second_title from_document)
+    | Nothing ⇒ fail_check "The shared setlist's second song is missing before import"
+  -- Android file managers send one shared file through EXTRA_STREAM without
+  -- getData. An accompanying EXTRA_TEXT is a caption, not the attached file.
+  -- Use the document exported above and a real URI grant.
+  let shared_uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2FAcceptance%20" ++ nonce ++ ".pl"
+  ignore (remote target ["am", "start", "-a", "android.intent.action.SEND", "-t", "application/octet-stream",
+    "-n", activity_name, "--eu", "android.intent.extra.STREAM", shared_uri,
+    "--es", "android.intent.extra.TEXT", "A caption, not the attached setlist", "--grant-read-uri-permission"])
+  wait_for_application target 5
+  shared_view ← ui target
+  require "Shared file attachment selects the setlist importer"
+    (isInfixOf "Setlist: one song title per line" shared_view)
+  click target "save"
+  from_shared ← stored target
+  require "EXTRA_STREAM import preserves all repeated setlist entries"
+    (length from_shared.setlists ≟ S (length from_document.setlists) &&
+     map (\list ⇒ (list.name, list.song_identifiers))
+       (take (length from_document.setlists) from_shared.setlists) ≟
+         map (\list ⇒ (list.name, list.song_identifiers)) from_document.setlists &&
+     case drop (length from_document.setlists) from_shared.setlists of
+       [shared_list] ⇒ shared_list.song_identifiers ≟ [first.identifier, second.identifier, first.identifier]
+       _ ⇒ False)
   click target "library"
   click target ("open:" ++ first.identifier)
+  click target "chord-changes"
   click target "chord:C"
   if final.settings.instrument ≟ "Ukulele" then click target "instrument" else pure ()
   diagram ← ui target
@@ -683,6 +804,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   start_application target
   custom_reopened ← device target ["exec-out", "run-as", package_name, "cat", "files/custom-ukulele.crd"]
   require "Custom fingering survives process death" (custom_reopened ≟ custom_source)
+  click target "chord-changes"
   click target "chord:C"
   custom_view ← ui target
   require "Reopened custom fingering remains a usable diagram" (isInfixOf "C — Ukulele" custom_view &&
@@ -744,11 +866,12 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Actual installed process uses checked parsing, combined chart/spans and reader state"
     (all (\operation ⇒ isInfixOf ("IDRIC_APPLICATION_EXECUTED command=" ++ operation) application_log)
       ["p", "j", "u", "v"])
+  exercise_cleanup target nonce
   fingerprint ← remote target ["getprop", "ro.build.fingerprint"]
   apk_digest ← command ["sha256sum", apk]
   receipt ← writeFile "build/exec/android-emulator.receipt.tsv"
     ("runtime\tmanaged Idric music/chart/reader with Lua presentation and native JNI\nphysical_device\tNOT_VERIFIED\nserial\t" ++ target.serial ++
-     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
+     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nautomatic_cleanup_manual_cleanup_and_revert\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
   case receipt of
     Left problem ⇒ fail_check "Could not retain the Android acceptance receipt"
     Right () ⇒ putStrLn "PASS\tAndroid application acceptance; emulator evidence only"

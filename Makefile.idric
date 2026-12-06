@@ -50,6 +50,8 @@ typecheck-control:
 	mkdir -p build/exec
 	! $(IDRIC) -Werror --check --source-dir $(CORE)/typechecking $(CORE)/typechecking/RejectBroken.idric > build/exec/rejected-source.txt 2>&1
 	rg -F 'FromString Int32' build/exec/rejected-source.txt
+	! $(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/CleanupControls/RejectLostOriginal.idric > build/exec/rejected-cleanup-source.txt 2>&1
+	rg -F 'Mismatch between: "changed" and "original".' build/exec/rejected-cleanup-source.txt
 
 core-test:
 	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/Main.idric
@@ -74,6 +76,7 @@ comparisons: build/exec/lua-host
 	./build/exec/runtime-rows > build/exec/pitch-rows.tsv
 	./build/exec/runtime-rows library > build/exec/library-fixture.txt
 	./build/exec/lua-host contingency/application-test.lua "$(ROOT)" build/exec/pitch-rows.tsv build/exec/library-fixture.txt
+	./build/exec/lua-host contingency/import-regression-test.lua "$(ROOT)"
 	./build/exec/lua-host contingency/latency-regression-test.lua "$(ROOT)"
 	./build/exec/lua-host contingency/latency-cache-controls.lua "$(ROOT)"
 	./build/exec/lua-host contingency/startup-regression-test.lua "$(ROOT)"
@@ -81,6 +84,7 @@ comparisons: build/exec/lua-host
 	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric -o checked-request
 	cp "$(SUPPORT)" build/exec/checked-request_app/
 	./build/exec/lua-host contingency/startup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/startup-request.txt"
+	./build/exec/lua-host contingency/cleanup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/cleanup-request.txt"
 	$(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/KeyRows.idric
 	$(IDRIC) -Werror --source-dir $(CORE) $(CORE)/KeyRows.idric -o key-rows
 	cp "$(SUPPORT)" build/exec/key-rows_app/

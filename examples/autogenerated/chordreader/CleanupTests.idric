@@ -1,0 +1,88 @@
+module CleanupTests
+
+import Data.Text
+import Cleanup
+
+public export
+widget_start : Text
+widget_start = "   Powered By 10 Sec Imaginary headline NextStaySkip Ad\n"
+
+public export
+widget_finish : Text
+widget_finish = " PLAYING Arrow Left #1 Icon Created with Sketch. Arrow right #1 Icon Created with Sketch.\n"
+
+public export
+sample_widget : Text
+sample_widget = widget_start ++ "\n Imaginary headlineNOW \n PLAYINGAnother headlineNOW \n" ++ widget_finish
+
+public export
+sample_chart : Text
+sample_chart = "C♯7\r\n  A lyric about a ticket\n\n" ++ sample_widget ++ "\n[Verse]\nAm\n🧪 finish"
+
+public export
+sample_clean_chart : Text
+sample_clean_chart = "C♯7\r\n  A lyric about a ticket\n\n\n[Verse]\nAm\n🧪 finish"
+
+with_crlf : Text → Text
+with_crlf source = concatMap (\character ⇒ if character ≟ '\n' then "\r\n" else singleton character)
+  (unpack source)
+
+restore_example : Bool
+restore_example = case plan_cleanup sample_chart of
+  Just plan ⇒ restore_source plan ≟ sample_chart && removed_widgets plan ≟ 1
+  Nothing ⇒ False
+
+public export
+cleanup_tests : List (Text, Bool)
+cleanup_tests =
+  [ ("cleanup removes only a complete video widget", clean_chart sample_chart ≟ sample_clean_chart)
+  , ("cleanup plan reconstructs every original character", restore_example)
+  , ("cleanup preserves CRLF around and inside the stored original",
+      clean_chart (with_crlf sample_chart) ≟ with_crlf sample_clean_chart)
+  , ("cleanup preserves an empty chart", clean_chart "" ≟ "")
+  , ("cleanup preserves lyrics without chords", clean_chart "A song about a ticket\nSubscribe to my love\n" ≟
+      "A song about a ticket\nSubscribe to my love\n")
+  , ("cleanup preserves chart sections, URLs and tabs",
+      clean_chart "[Verse]\r\nhttps://example.invalid/chart\nC\tG\n" ≟
+        "[Verse]\r\nhttps://example.invalid/chart\nC\tG\n")
+  , ("cleanup preserves an incomplete widget",
+      clean_chart (widget_start ++ "HeadlineNOW\n PLAYINGAnotherNOW\n") ≟
+        widget_start ++ "HeadlineNOW\n PLAYINGAnotherNOW\n")
+  , ("cleanup preserves isolated closing controls", clean_chart widget_finish ≟ widget_finish)
+  , ("cleanup preserves a candidate interrupted by lyrics",
+      let source = widget_start ++ "HeadlineNOW\n PLAYINGAnotherNOW\nA living song\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup preserves a candidate interrupted by chords",
+      let source = widget_start ++ "HeadlineNOW\n PLAYINGAnotherNOW\nAm G\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup preserves a candidate interrupted by a section",
+      let source = widget_start ++ "HeadlineNOW\n[Chorus]\n PLAYINGAnotherNOW\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup requires the first playlist headline",
+      let source = widget_start ++ " PLAYINGAnotherNOW\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup requires a continuation playlist item",
+      let source = widget_start ++ "HeadlineNOW\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup requires both closing icons",
+      let source = widget_start ++ "HeadlineNOW\n PLAYINGAnotherNOW\n" ++
+            " PLAYING Arrow Left #1 Icon Created with Sketch.\n"
+      in clean_chart source ≟ source)
+  , ("cleanup requires a complete advertising header",
+      let source = "Powered By Imaginary headline\nHeadlineNOW\n PLAYINGAnotherNOW\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup preserves ambiguous PLAYING words",
+      let source = widget_start ++ "HeadlineNOW\n PLAYING my guitar\n" ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup removes repeated complete widgets without collapsing blank lines",
+      clean_chart ("begin\n\n" ++ sample_widget ++ "\n\n" ++ sample_widget ++ "end") ≟
+        "begin\n\n\n\nend")
+  , ("cleanup preserves final-newline absence after a widget",
+      clean_chart (sample_widget ++ "last line") ≟ "last line")
+  , ("cleanup admits a complete footer without final newline",
+      clean_chart (widget_start ++ "HeadlineNOW\n PLAYINGAnotherNOW\n" ++ trim widget_finish) ≟ "")
+  , ("cleanup refuses unbounded widget lookahead",
+      let source = widget_start ++ "HeadlineNOW\n" ++ concat (replicate 65 " PLAYINGAnotherNOW\n") ++ widget_finish
+      in clean_chart source ≟ source)
+  , ("cleanup is idempotent", clean_chart (clean_chart sample_chart) ≟ sample_clean_chart)
+  ]

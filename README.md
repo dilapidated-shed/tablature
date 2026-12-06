@@ -18,6 +18,13 @@ Search sends original query text to IB with an authenticated fresh Android
 for-result handoff. The same IB/ICU/Arena reader path owns acquisition and
 search rendering; real search results remain independently unqualified.
 
+The reader keeps the full-song chord buttons under **Chord changes**. New
+imports attempt conservative advertisement cleanup by default; **Clean up**,
+**Revert original**, and the persistent automatic-cleanup setting retain
+control over the chart text. Shared text, HTTPS links and single text/`.pl`
+attachments enter the review form. See [reader import and cleanup](docs/reader-import-cleanup.md)
+for the exact preservation and import boundaries.
+
 The existing Java/Kotlin tree below remains comparison material; the retained
 Kotlin branch is not part of this replacement.
 

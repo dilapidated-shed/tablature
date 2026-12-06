@@ -43,7 +43,7 @@ struct Platform {
 typedef struct {
     Platform *platform;
     JavaVM *vm;
-    char *url, *text, *problem;
+    char *url, *ticket, *text, *problem;
 } FetchRequest;
 static Platform *activities;
 
@@ -719,7 +719,7 @@ static void release_platform(Platform *platform) {
 }
 static void discard_request(FetchRequest *request) {
     Platform *platform = request->platform;
-    free(request->url); free(request->text); free(request->problem); free(request);
+    free(request->url); free(request->ticket); free(request->text); free(request->problem); free(request);
     release_platform(platform);
 }
 static int fetch_finished(int descriptor, int events, void *data) {
@@ -727,9 +727,15 @@ static int fetch_finished(int descriptor, int events, void *data) {
     Platform *platform = data;
     FetchRequest *request;
     while (read(descriptor, &request, sizeof request) == sizeof request) {
-        if (platform->reader) reader_event(platform->reader,
-            request->problem ? "download_failed" : "downloaded", request->url,
-            request->problem ? request->problem : request->text);
+        if (platform->reader) {
+            JNIEnv *env = platform->activity->env;
+            char *title = entry_text(env, platform->title_entry);
+            char *body = entry_text(env, platform->body_entry);
+            reader_event(platform->reader, "download-draft", title ? title : "", body ? body : "");
+            free(title); free(body);
+            reader_event(platform->reader, request->problem ? "download_failed" : "downloaded",
+                request->ticket, request->problem ? request->problem : request->text);
+        }
         discard_request(request);
     }
     return 1;
@@ -804,12 +810,15 @@ static void *fetch_worker(void *data) {
     if (!delivered) discard_request(request);
     return NULL;
 }
-int platform_fetch(Platform *platform, const char *url) {
+int platform_fetch(Platform *platform, const char *url, const char *ticket) {
     if (strncmp(url, "https://", 8) || platform->mailbox[0] < 0) return 0;
     FetchRequest *request = calloc(1, sizeof *request);
     if (!request) return 0;
-    request->platform = platform; request->vm = platform->activity->vm; request->url = strdup(url);
-    if (!request->url) { free(request); return 0; }
+    request->platform = platform; request->vm = platform->activity->vm;
+    request->url = strdup(url); request->ticket = strdup(ticket);
+    if (!request->url || !request->ticket) {
+        free(request->url); free(request->ticket); free(request); return 0;
+    }
     atomic_fetch_add(&platform->references, 1);
     pthread_t worker;
     if (pthread_create(&worker, NULL, fetch_worker, request)) { discard_request(request); return 0; }
@@ -894,18 +903,31 @@ static void receive_intent(Platform *platform) {
     int attempted = 0, received = 0;
     jobject intent = (*env)->CallObjectMethod(env, platform->activity->clazz,
         method(env, platform->activity->clazz, "getIntent", "()Landroid/content/Intent;"));
-    jstring text = (*env)->CallObjectMethod(env, intent, method(env, intent, "getStringExtra",
+    jobject uri = (*env)->CallObjectMethod(env, intent, method(env, intent, "getData", "()Landroid/net/Uri;"));
+    if (!uri) {
+        jobject shared = (*env)->CallObjectMethod(env, intent, method(env, intent, "getParcelableExtra",
+            "(Ljava/lang/String;)Landroid/os/Parcelable;"), android_text(env, "android.intent.extra.STREAM"));
+        if (shared || (*env)->ExceptionCheck(env)) attempted = 1;
+        if (shared && !(*env)->ExceptionCheck(env)) {
+            jclass uri_type = (*env)->FindClass(env, "android/net/Uri");
+            if (uri_type && (*env)->IsInstanceOf(env, shared, uri_type)) uri = shared;
+        }
+        report(env, "read shared document URI");
+    }
+    /* A file share can also carry a caption. Read the file, not its caption. */
+    jstring text = uri ? NULL : (*env)->CallObjectMethod(env, intent, method(env, intent, "getStringExtra",
         "(Ljava/lang/String;)Ljava/lang/String;"), android_text(env, "android.intent.extra.TEXT"));
     if (text) {
         attempted = 1;
         char *source = native_text(env, text);
         jstring supplied_title = (*env)->CallObjectMethod(env, intent, method(env, intent, "getStringExtra",
             "(Ljava/lang/String;)Ljava/lang/String;"), android_text(env, "android.intent.extra.TITLE"));
+        if (!supplied_title) supplied_title = (*env)->CallObjectMethod(env, intent, method(env, intent, "getStringExtra",
+            "(Ljava/lang/String;)Ljava/lang/String;"), android_text(env, "android.intent.extra.SUBJECT"));
         char *title = native_text(env, supplied_title);
         if (source) { received = 1; reader_event(platform->reader, "incoming", title && *title ? title : "Imported song", source); }
         free(source); free(title);
     } else {
-        jobject uri = (*env)->CallObjectMethod(env, intent, method(env, intent, "getData", "()Landroid/net/Uri;"));
         if (uri) {
             attempted = 1;
             jobject resolver = (*env)->CallObjectMethod(env, platform->activity->clazz,

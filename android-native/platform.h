@@ -28,7 +28,7 @@ void platform_share(Platform *, const char *, const char *);
 int platform_export(Platform *, const char *, const char *, size_t);
 int platform_choose_file(Platform *);
 int platform_search_ib(Platform *, const char *);
-int platform_fetch(Platform *, const char *);
+int platform_fetch(Platform *, const char *, const char *);
 char *platform_read(Platform *, const char *);
 int platform_write(Platform *, const char *, const char *, size_t);
 char *platform_asset(Platform *, const char *, size_t *);
