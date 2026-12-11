@@ -490,20 +490,19 @@ self_test = do
      shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n" ++
        "targetUserId=1 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing)
 
--- New imports and successful cleanup start at the top of the reader. Search
--- its actual scrollable controls rather than assuming their pixel positions.
-reveal_reader_control : Target → Text → Number → IO Text
-reveal_reader_control target control Z = fail_check ("Reader control is not reachable: " ++ control)
-reveal_reader_control target control (S attempts) = do
+-- Scroll only until the requested control enters the visible viewport.
+reveal_reader_control : Target → Text → Bool → Number → IO Text
+reveal_reader_control target control toward_end Z = fail_check ("Reader control is not reachable: " ++ control)
+reveal_reader_control target control toward_end (S attempts) = do
   xml ← ui target
   case button_position control xml of
     Just _ ⇒ pure xml
     Nothing ⇒ case matching_rectangle "class" "android.widget.ScrollView" xml of
       Nothing ⇒ fail_check ("Reader control and scroll view are absent: " ++ control)
       Just bounds ⇒ do
-        swipe_chart target bounds True
+        swipe_chart target bounds toward_end
         sleep 1
-        reveal_reader_control target control attempts
+        reveal_reader_control target control toward_end attempts
 
 exercise_cleanup : Target → Text → IO ()
 exercise_cleanup target nonce = do
@@ -534,7 +533,7 @@ exercise_cleanup target nonce = do
   require "Cleaned chart and its original survive process death"
     (map (\song ⇒ song.document.source) (find_song automatic_title reopened) ≟ Just cleaned &&
      original_chart automatic.identifier reopened ≟ Just source)
-  restore_view ← reveal_reader_control target "revert-original" 5
+  restore_view ← reveal_reader_control target "revert-original" True 5
   require "Revert original is visible after restart"
     (isInfixOf "Revert original" restore_view)
   click target "revert-original"
@@ -557,14 +556,14 @@ exercise_cleanup target nonce = do
     | Nothing ⇒ fail_check "Import with automatic cleanup off did not save its song"
   require "Automatic cleanup off preserves the entire imported source"
     (manual.document.source ≟ source && isNothing (original_chart manual.identifier uncleaned))
-  ignore (reveal_reader_control target "clean-up" 5)
+  ignore (reveal_reader_control target "clean-up" True 5)
   click target "clean-up"
   manually_cleaned ← stored target
   require "Manual Clean up remains available while automatic cleanup is off"
     (not manually_cleaned.auto_cleanup &&
      map (\song ⇒ song.document.source) (find_song manual_title manually_cleaned) ≟ Just cleaned &&
      original_chart manual.identifier manually_cleaned ≟ Just source)
-  ignore (reveal_reader_control target "revert-original" 5)
+  ignore (reveal_reader_control target "revert-original" True 5)
   click target "revert-original"
   manually_restored ← stored target
   require "Manual cleanup also reverts to the exact original"
@@ -752,6 +751,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Suspending the restored View reads back its actual retained position"
     (backgrounded.scroll_position ≟ paused.scroll_position)
   start_application target
+  ignore (reveal_reader_control target "written-key" False 5)
   click target "written-key"
   enter_written_keys target
   keyed ← stored target
