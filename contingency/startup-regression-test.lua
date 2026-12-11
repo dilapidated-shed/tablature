@@ -56,7 +56,7 @@ package.loaded.music=music
 local application=require("app")
 local function scenario(stored)
   local files={["library.txt"]=stored}
-  local calls={j=0,v=0,write=0,present=0}
+  local calls={c=0,j=0,v=0,write=0,present=0}
   local state={position=0,reject_validation=false,reject_present=false}
   local platform={
     read=function(name) return files[name] end,
@@ -76,6 +76,7 @@ local function scenario(stored)
         if state.reject_validation then return "0Fictional validation refusal" end
         return "1"..command:sub(2)
       end
+      if op == "c" then return "10\t2\t0\t2\t0\t2\tAm\tAm\n" end
       local decoded=application.decode(command:sub(2))
       local text=assert(decoded.songs[1]).source
       return "1"..field(text).."0\t2\t0\t2\t0\t2\tAm\tAm\n"
@@ -87,6 +88,7 @@ local fixture=application.encode({size=20,speed=24,instrument="Guitar",
   songs={{id="1",title="Fictional chart",source="Am\nSaved chart\n"}},setlists={},
   session={id="1",screen="reading_song",shift=0,capo=0,scroll=27}})
 local app,files,calls,state=scenario(fixture)
+assert(state.model.keep_screen_on,"A stationary chart must keep the screen on")
 assert(calls.j == 1 and calls.present == 1 and state.position == 27,"Startup lost the saved viewport")
 app.event("resume","","")
 assert(calls.v == 1 and calls.present == 1 and calls.write == 0,
@@ -100,6 +102,7 @@ app.event("resume","","")
 assert(calls.v == 2 and calls.write == 1 and calls.present == 1 and
   application.decode(files["library.txt"]).session.scroll == 53,"Warm resume lost manual scrolling")
 app.event("scroll","","")
+assert(state.model.keep_screen_on,"Auto-scroll must keep the screen on")
 local before=calls.present
 app.event("suspend","","")
 app.event("resume","","")
@@ -107,6 +110,7 @@ assert(calls.present == before+1 and calls.j == 1,"Resume retained the paused au
 local autoscroll
 for _,action in ipairs(state.model.actions) do if action.id == "scroll" then autoscroll=action.label end end
 assert(autoscroll == "Auto scroll","Paused reader still displays the Pause action")
+assert(state.model.keep_screen_on,"A paused chart must keep the screen on")
 
 state.reject_present=true
 assert(not pcall(app.event,"scroll","",""),"Ignored platform presentation refusal")
@@ -133,6 +137,7 @@ app.event("resume","","")
 assert(calls.v == 2 and calls.write == 0,"Startup validation refusal suppressed its retry")
 
 app,files,calls,state=scenario(nil)
+assert(not state.model.keep_screen_on,"The library must allow the screen to time out")
 app.event("resume","","")
 assert(calls.j == 0 and calls.v == 1 and calls.write == 1 and calls.present == 1,
   "Empty-library startup rendered a chart or lost its initial save")

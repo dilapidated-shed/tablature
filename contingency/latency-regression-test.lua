@@ -37,7 +37,11 @@ local function checked(command)
   end
   if op == "n" then return "1"..command:sub(2) end
   if op == "k" then return "12\t2\tC major\tD major" end
-  if op == "b" or op == "c" then error("Reader repeated the separate render/recognise requests") end
+  if op == "b" then error("Reader used the obsolete separate text render") end
+  if op == "c" then
+    assert(command:sub(2,3) == "Am","Unexpected synthetic source")
+    return "10\t2\t0\t2\t0\t2\tAm\tAm\n"
+  end
   if op == "j" then
     if reject_render then return "0Simulated render refusal" end
     local state=application.decode(command:sub(2))
@@ -45,11 +49,13 @@ local function checked(command)
     assert(#state.songs == 1 and #state.setlists == 0 and song.id == state.session.id,
       "Render request must carry only the selected chart")
     local interval=state.key_interval
-    local text=assert(song).source.." [shift="..state.session.shift..
+    assert(song.source == "Am","Render request must carry only distinct original spellings")
+    local text=song.source.."[shift="..state.session.shift..
       ";capo="..state.session.capo..";interval="..
       (interval and interval.letters..","..interval.semitones or "none")..
       ";display="..(state.display_key and state.display_key.source or "none").."]"
-    local rows=reject_recognition and "0\t2\t" or "0\t2\t0\t2\t0\t2\tAm\tAm\n"
+    local rows=reject_recognition and "0\t2\t" or
+      ("0\t%d\t0\t%d\t0\t%d\tAm\tAm\n"):format(#text,#text,#text)
     return "1"..utf8.len(text)..":"..text..rows
   end
   local encoded,at=take_field(command,2)
@@ -97,7 +103,7 @@ local platform={
   accidental_symbol=function() error("Not reached") end,
 }
 local app=application.new(platform)
-assert(calls.j == 1 and model.body:find("Original text",1,true))
+assert(calls.c == 1 and calls.j == 1 and model.body:find("Original text",1,true))
 app.event("resume","","") -- initial Android resume admits the restored snapshot
 assert(calls.v == 1 and calls.write == 0,"Restored snapshot must be checked once before reuse")
 assert(calls.present == 1,"Initial resume rebuilt an unchanged successful presentation")
@@ -121,6 +127,7 @@ assert(calls.j == 1,"Speed does not alter chart rendering")
 app.event("up","","")
 assert(calls.v == 1 and calls.write == 2,"A checked semitone change must persist without revalidation")
 assert(calls.j == 2 and model.body:find("shift=1",1,true),"Shift must invalidate the checked chart")
+assert(calls.c == 1,"Semitone change must reuse the admitted source positions")
 assert(application.decode(files["library.txt"]).songs[1].source == source,"Original bytes changed")
 assert(table.concat(application.decode(files["library.txt"]).setlists[1].ids,",") == "1,2,1",
   "Render projection changed the saved setlist")
@@ -153,7 +160,8 @@ local function rerenders(event,title,body,fragment)
   app.event(event,title or "",body or "")
   assert(calls.j == renders+1,"Stale cached chart after "..event)
   assert(model.body:find(fragment,1,true),"Wrong mock render after "..event)
-  assert(model.spans[1][1] == 0 and model.spans[1][2] == 2,"Checked span transport changed")
+  assert(model.spans[1][1] == 0 and model.spans[1][2] == model.body:find("]",1,true),
+    "Checked span transport changed")
 end
 rerenders("capo-up",nil,nil,"capo=1")
 rerenders("capo-down",nil,nil,"capo=0")
@@ -227,5 +235,5 @@ app.event("resume","","")
 app.event("up","","")
 app.stop()
 assert(files["library.txt"] == "corrupt" and calls.write == writes,"Corrupt external reload was overwritten")
-assert(calls.b == 0 and calls.c == 0,"Reader used a separate render/recognition fallback")
+assert(calls.b == 0,"Reader used a separate render fallback")
 print("PASS\tMOCK transport: startup resumes and 100 scroll toggles avoid redundant v/j/write; cache invalidation, validation/render/span refusals, failed-write retry, source bytes, viewport and corrupt reload")

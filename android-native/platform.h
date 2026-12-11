@@ -10,7 +10,7 @@ typedef struct { const char *identifier, *label; } UiAction;
 typedef struct { int beginning, ending; } UiSpan; /* UTF-16 code units */
 typedef struct {
     const char *title, *notice, *body, *edit_title;
-    int editable, text_size;
+    int editable, text_size, keep_screen_on;
     const UiAction *actions;
     size_t action_count;
     size_t fixed_action_count;

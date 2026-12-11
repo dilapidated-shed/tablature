@@ -381,6 +381,19 @@ exercise_removal target nonce first_title original = do
 log_count : Text → Text → Number
 log_count marker log = length (filter (isInfixOf marker) (lines log))
 
+completed_save_since : Text → Text → Bool
+completed_save_since before current =
+  isPrefixOf before current &&
+  any (\line ⇒ isInfixOf "EVENT_LATENCY event=save " line && elem "success=1" (words line))
+      (lines (pack (drop (length (unpack before)) (unpack current))))
+
+wait_for_save_completion : Target → List Text → Text → Nat → IO Text
+wait_for_save_completion target arguments before Z = fail_check "Imported chart Save did not finish before the semitone trial"
+wait_for_save_completion target arguments before (S attempts) = do
+  current ← remote target arguments
+  if completed_save_since before current then pure current
+    else do sleep 1; wait_for_save_completion target arguments before attempts
+
 ||| The input is already scoped to the newly started application process.
 ||| These are synchronous work counts, not first-frame timing assertions.
 single_startup_view : Text → Bool
@@ -391,7 +404,7 @@ single_startup_view log =
   log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
   log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
   log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
-  log_count "IDRIC_REQUEST code=c " log ≟ 0 &&
+  log_count "IDRIC_REQUEST code=c " log ≟ 1 &&
   not (isInfixOf "success=0" log)
 
 -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
@@ -432,15 +445,24 @@ self_test = do
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
   let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      recognition = "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
       validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
       view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
       startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
-      good = chart ++ view ++ startup ++ validation ++ resumed
+      good = recognition ++ chart ++ view ++ startup ++ validation ++ resumed
+  let saved = "EVENT_LATENCY event=save elapsed_ms=1345 success=1\n"
+  require "A prior Save or a newly rendered chart cannot start the semitone trial"
+    (not (completed_save_since saved (saved ++ chart ++ view)))
+  require "Only the new successful Save completion starts the semitone trial"
+    (completed_save_since saved (saved ++ chart ++ view ++ saved) &&
+     not (completed_save_since saved (saved ++ "EVENT_LATENCY event=save elapsed_ms=1 success=0\n")))
   require "One checked startup View is accepted" (single_startup_view good)
   require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
   require "Skipped startup admission is rejected"
-    (not (single_startup_view (chart ++ view ++ startup ++ resumed)))
+    (not (single_startup_view (recognition ++ chart ++ view ++ startup ++ resumed)))
+  require "Skipped source recognition is rejected"
+    (not (single_startup_view (chart ++ view ++ startup ++ validation ++ resumed)))
   require "Repeated recognition is rejected"
     (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
   require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
@@ -468,20 +490,19 @@ self_test = do
      shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n" ++
        "targetUserId=1 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing)
 
--- New imports and successful cleanup start at the top of the reader. Search
--- its actual scrollable controls rather than assuming their pixel positions.
-reveal_reader_control : Target → Text → Number → IO Text
-reveal_reader_control target control Z = fail_check ("Reader control is not reachable: " ++ control)
-reveal_reader_control target control (S attempts) = do
+-- Scroll only until the requested control enters the visible viewport.
+reveal_reader_control : Target → Text → Bool → Number → IO Text
+reveal_reader_control target control toward_end Z = fail_check ("Reader control is not reachable: " ++ control)
+reveal_reader_control target control toward_end (S attempts) = do
   xml ← ui target
   case button_position control xml of
     Just _ ⇒ pure xml
     Nothing ⇒ case matching_rectangle "class" "android.widget.ScrollView" xml of
       Nothing ⇒ fail_check ("Reader control and scroll view are absent: " ++ control)
       Just bounds ⇒ do
-        swipe_chart target bounds True
+        swipe_chart target bounds toward_end
         sleep 1
-        reveal_reader_control target control attempts
+        reveal_reader_control target control toward_end attempts
 
 exercise_cleanup : Target → Text → IO ()
 exercise_cleanup target nonce = do
@@ -512,7 +533,7 @@ exercise_cleanup target nonce = do
   require "Cleaned chart and its original survive process death"
     (map (\song ⇒ song.document.source) (find_song automatic_title reopened) ≟ Just cleaned &&
      original_chart automatic.identifier reopened ≟ Just source)
-  restore_view ← reveal_reader_control target "revert-original" 5
+  restore_view ← reveal_reader_control target "revert-original" True 5
   require "Revert original is visible after restart"
     (isInfixOf "Revert original" restore_view)
   click target "revert-original"
@@ -535,14 +556,14 @@ exercise_cleanup target nonce = do
     | Nothing ⇒ fail_check "Import with automatic cleanup off did not save its song"
   require "Automatic cleanup off preserves the entire imported source"
     (manual.document.source ≟ source && isNothing (original_chart manual.identifier uncleaned))
-  ignore (reveal_reader_control target "clean-up" 5)
+  ignore (reveal_reader_control target "clean-up" True 5)
   click target "clean-up"
   manually_cleaned ← stored target
   require "Manual Clean up remains available while automatic cleanup is off"
     (not manually_cleaned.auto_cleanup &&
      map (\song ⇒ song.document.source) (find_song manual_title manually_cleaned) ≟ Just cleaned &&
      original_chart manual.identifier manually_cleaned ≟ Just source)
-  ignore (reveal_reader_control target "revert-original" 5)
+  ignore (reveal_reader_control target "revert-original" True 5)
   click target "revert-original"
   manually_restored ← stored target
   require "Manual cleanup also reverts to the exact original"
@@ -619,15 +640,17 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     (mutant_status ≟ 73 && isInfixOf "FAIL ChordReader checked DEX operation" mutant_output)
   let first_title = "Idric acceptance " ++ nonce ++ " First"
   let second_title = "Idric acceptance " ++ nonce ++ " Second"
+  timing_pid ← remote target ["pidof", package_name]
+  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
+  before_import ← remote target timing_arguments
   import_text target (first_title ++ ".txt") fixture_source
   library ← stored target
   first ← case find_song first_title library of
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
-  timing_pid ← remote target ["pidof", package_name]
-  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
-  before_steps ← remote target timing_arguments
+  -- Save writes the library before its managed chart request and presentation finish.
+  before_steps ← wait_for_save_completion target timing_arguments before_import 10
   ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
@@ -728,6 +751,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Suspending the restored View reads back its actual retained position"
     (backgrounded.scroll_position ≟ paused.scroll_position)
   start_application target
+  ignore (reveal_reader_control target "written-key" False 5)
   click target "written-key"
   enter_written_keys target
   keyed ← stored target

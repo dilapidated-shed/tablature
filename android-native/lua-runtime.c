@@ -36,6 +36,7 @@ static int present(lua_State *lua) {
     screen.body = text_field(lua, 1, "body", "");
     screen.edit_title = text_field(lua, 1, "edit_title", "");
     lua_getfield(lua, 1, "editable"); screen.editable = lua_toboolean(lua, -1); lua_pop(lua, 1);
+    lua_getfield(lua, 1, "keep_screen_on"); screen.keep_screen_on = lua_toboolean(lua, -1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "size"); screen.text_size = (int)luaL_optinteger(lua, -1, 20); lua_pop(lua, 1);
     lua_getfield(lua, 1, "actions");
     screen.action_count = lua_rawlen(lua, -1);

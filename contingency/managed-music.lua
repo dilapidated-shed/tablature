@@ -78,6 +78,58 @@ function music.reader_view(encoded)
   -- Finish framing and coordinate validation before publishing any cache entry.
   return {text=text,spans=chart_spans(text,payload:sub(after))}
 end
+function music.prepare_chart(source)
+  local spellings,slots,occurrences={},{},{}
+  local previous=0
+  for _,located in ipairs(music.recognise(source)) do
+    local spelling=located.original
+    assert(not spelling:find("[\r\n]"),"Checked source chord crosses a line")
+    local slot=slots[spelling]
+    if not slot then
+      slot=#spellings+1
+      spellings[slot]=spelling
+      slots[spelling]=slot
+    end
+    occurrences[#occurrences+1]={slot=slot,beginning=located.beginning,ending=located.ending,
+      prefix=source:sub(previous+1,located.beginning.byte)}
+    previous=located.ending.byte
+  end
+  return {source=source,occurrences=occurrences,suffix=source:sub(previous+1),
+    compact_source=table.concat(spellings,"\n"),count=#spellings}
+end
+
+-- Copy a measured interval (unchanged literal or checked replacement) after
+-- a new origin. Android uses UTF-16 while slicing Lua strings uses UTF-8.
+local function append_width(origin,first,last)
+  return {scalar=origin.scalar+(last.scalar-first.scalar),
+    byte=origin.byte+(last.byte-first.byte),units=origin.units+(last.units-first.units)}
+end
+
+function music.render_prepared(layout,make_request)
+  local checked=music.reader_view(make_request(layout.compact_source))
+  assert(#checked.spans == layout.count,"Wrong checked chord batch size")
+  local spellings={}
+  for slot,token in ipairs(checked.spans) do
+    assert(not token.original:find("[\r\n]"),"Checked replacement chord crosses a line")
+    spellings[slot]=token.original
+  end
+  assert(checked.text == table.concat(spellings,"\n"),"Incomplete checked chord batch")
+
+  local pieces,spans={},{}
+  local zero={scalar=0,byte=0,units=0}
+  local source_end,display_end=zero,zero
+  for i,located in ipairs(layout.occurrences) do
+    local token=checked.spans[located.slot]
+    local beginning=append_width(display_end,source_end,located.beginning)
+    local ending=append_width(beginning,token.beginning,token.ending)
+    pieces[#pieces+1]=located.prefix
+    pieces[#pieces+1]=token.original
+    spans[i]={beginning=beginning,ending=ending,original=token.original,chord=token.chord}
+    source_end,display_end=located.ending,ending
+  end
+  pieces[#pieces+1]=layout.suffix
+  return {text=table.concat(pieces),spans=spans}
+end
 function music.parse_key(source)
   local canonical,problem=call("n"..source)
   if not canonical then return nil,problem end

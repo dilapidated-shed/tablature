@@ -230,13 +230,35 @@ local function new(platform)
   end
   local function transition(event,first,second,third)
     assert(platform.application_request,"Checked reader transitions are unavailable")
+    -- A semitone step reads only reader metadata. Reuse the song and setlist
+    -- records only if their complete pre-event snapshot was already admitted.
+    -- Check before capturing the live viewport, which the transition validates.
+    local input=state
+    if (event == "up" or event == "down") and mode == "reader" and selected_song() then
+      local snapshot=encode(state)
+      if snapshot == checked_transition or (raw_checked and snapshot == raw) then
+        input={songs={{id=selected,title="",source=""}},setlists={},size=state.size,
+          speed=state.speed,instrument=state.instrument,auto_cleanup=state.auto_cleanup,
+          key_interval=state.key_interval,display_key=state.display_key}
+      end
+    end
     capture_session()
-    local reply=assert(platform.application_request("u"..field(encode(state))..field(event)..
+    input.session=state.session
+    local reply=assert(platform.application_request("u"..field(encode(input))..field(event)..
       field(first or "")..field(second or "")..field(third or "")))
     assert(reply:sub(1,1) == "0" or reply:sub(1,1) == "1","Invalid checked reader reply")
     if reply:sub(1,1) == "0" then notice=reply:sub(2); return false end
     local encoded=reply:sub(2)
-    state=decode(encoded)
+    local changed=decode(encoded)
+    if input ~= state then
+      local placeholder=changed.songs[1]
+      assert(#changed.songs == 1 and #changed.setlists == 0 and placeholder.id == selected
+        and placeholder.title == "" and placeholder.source == "" and placeholder.original_source == nil,
+        "Checked semitone transition changed song or setlist records")
+      changed.songs,changed.setlists=state.songs,state.setlists
+      encoded=encode(changed)
+    end
+    state=changed
     checked_transition=encoded
     local session=assert(state.session,"Checked reader omitted its session")
     selected=session.id ~= "" and session.id or nil
@@ -340,6 +362,7 @@ local function new(platform)
     elseif mode == "reader" then
       local song=selected_song()
       if not song then mode="library"; return present() end
+      model.keep_screen_on=true
       if chord_list_song ~= song.id then chord_list_song=song.id; chord_list_open=false end
       model.title=song.title
       model.notice=notice..string.format("\nTranspose %+d   Capo %d   Speed %d px/s",shift,capo,state.speed)
@@ -380,17 +403,20 @@ local function new(platform)
         cached_chart.song_source ~= song.source or cached_chart.shift ~= shift or
         cached_chart.capo ~= capo or cached_chart.interval_key ~= interval_key or
         cached_chart.display_key ~= display_key then
-        local body,recognised
+        local body,recognised,layout
         if platform.application_request then
           capture_session()
-          -- The checked renderer only reads the selected chart and its reader
-          -- state. Leave other chart sources and setlists out of this request.
-          -- Original backups belong to persistence and never need rendering.
-          local render_song={id=song.id,title=song.title,source=song.source}
-          local render_state={songs={render_song},setlists={},size=state.size,speed=state.speed,
-            instrument=state.instrument,session=state.session,key_interval=key_interval,
-            display_key=state.display_key,auto_cleanup=state.auto_cleanup}
-          local checked=music.reader_view(encode(render_state))
+          layout=cached_chart and cached_chart.song_source == song.source and cached_chart.layout
+            or music.prepare_chart(song.source)
+          -- Each distinct original spelling is transposed by the checked renderer.
+          -- Reuse the source positions on subsequent taps, including capo/key changes.
+          local checked=music.render_prepared(layout,function(compact_source)
+            local render_song={id=song.id,title=song.title,source=compact_source}
+            local render_state={songs={render_song},setlists={},size=state.size,speed=state.speed,
+              instrument=state.instrument,session=state.session,key_interval=key_interval,
+              display_key=state.display_key,auto_cleanup=state.auto_cleanup}
+            return encode(render_state)
+          end)
           body,recognised=checked.text,checked.spans
         else
           local interval=state.key_interval or music.interval(shift)
@@ -407,7 +433,7 @@ local function new(platform)
         end
         cached_chart={song_id=song.id,song_source=song.source,shift=shift,capo=capo,
           interval_key=interval_key,display_key=display_key,
-          body=body,spans=spans,chords=chords}
+          body=body,spans=spans,chords=chords,layout=layout}
       end
       model.body=cached_chart.body
       model.spans=cached_chart.spans
@@ -632,8 +658,10 @@ local function new(platform)
     elseif id == "search-web" then
       local terms=draft_title:gsub("^%s+",""):gsub("%s+$","")
       if terms == "" then notice="Enter search words in the title field"
-      elseif not platform.search_ib(terms.." chords") then
-        notice="IB search is unavailable on this phone; no external browser was opened"
+      elseif platform.search_ib(terms.." chords") then
+        notice="Search request sent to IB Prepaint."
+      else
+        notice="IB search is unavailable. Install or enable the search-capable IB Prepaint app, then tap Search web again."
       end
     elseif id == "up" or id == "down" or id == "capo-up" or id == "capo-down" then
       scroll=viewport_position()
