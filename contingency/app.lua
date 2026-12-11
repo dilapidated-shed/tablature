@@ -632,8 +632,10 @@ local function new(platform)
     elseif id == "search-web" then
       local terms=draft_title:gsub("^%s+",""):gsub("%s+$","")
       if terms == "" then notice="Enter search words in the title field"
-      elseif not platform.search_ib(terms.." chords") then
-        notice="IB search is unavailable on this phone; no external browser was opened"
+      elseif platform.search_ib(terms.." chords") then
+        notice="Search request sent to IB Prepaint."
+      else
+        notice="IB search is unavailable. Install or enable the search-capable IB Prepaint app, then tap Search web again."
       end
     elseif id == "up" or id == "down" or id == "capo-up" or id == "capo-down" then
       scroll=viewport_position()

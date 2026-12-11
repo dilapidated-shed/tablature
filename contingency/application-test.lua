@@ -85,6 +85,10 @@ app.event("import","",""); app.event("choose-file","Draft","C#7")
 app.event("resume","",""); assert(model.body == "C#7" and model.edit_title == "Draft" and chosen == 1,"Document picker resume lost the draft")
 app.event("search-web","Björk & C#","C#7")
 assert(ib_query == "Björk & C# chords","Search must hand unescaped terms to IB")
+app.event("suspend","Björk & C#","C#7")
+app.event("resume","","")
+assert(model.notice == "Search request sent to IB Prepaint." and model.edit_title == "Björk & C#" and model.body == "C#7",
+  "Returning to the search form must show the handoff and preserve the draft")
 ib_available=false
 app.event("search-web","Björk & C#","C#7")
 assert(model.notice:find("IB search is unavailable",1,true),"Missing IB must fail visibly, never open external browser")
