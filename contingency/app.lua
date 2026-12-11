@@ -340,6 +340,7 @@ local function new(platform)
     elseif mode == "reader" then
       local song=selected_song()
       if not song then mode="library"; return present() end
+      model.keep_screen_on=true
       if chord_list_song ~= song.id then chord_list_song=song.id; chord_list_open=false end
       model.title=song.title
       model.notice=notice..string.format("\nTranspose %+d   Capo %d   Speed %d px/s",shift,capo,state.speed)

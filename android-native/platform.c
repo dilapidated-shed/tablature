@@ -260,6 +260,8 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     keep(env, &platform->body_entry, NULL);
     keep(env, &platform->scroll_view, NULL);
     jobject root = view(platform, "android/widget/LinearLayout");
+    if (screen->keep_screen_on)
+        (*env)->CallVoidMethod(env, root, method(env, root, "setKeepScreenOn", "(Z)V"), JNI_TRUE);
     (*env)->CallVoidMethod(env, root, method(env, root, "setBackgroundColor", "(I)V"), (jint)CHARCOAL_BACKGROUND);
     if (screen->fixed_action_count) {
         /* A selectable chart is focusable in touch mode. Give the reader root
