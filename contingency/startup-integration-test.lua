@@ -60,7 +60,7 @@ assert(model.spans[1][1] == 4 and model.spans[1][2] == 6 and
   model.spans[3][1] == 12 and model.spans[3][2] == 13 and
   model.spans[4][1] == 21 and model.spans[4][2] == 22,
   "Real Unicode spans use the wrong Android UTF-16 coordinates")
-assert(calls.j == 1 and presents == 1)
+assert(calls.c == 1 and calls.j == 1 and presents == 1)
 app.event("resume","","")
 assert(calls.v == 1 and calls.j == 1 and presents == 1 and writes == 0,
   "Real startup admission was skipped or repeated the completed screen")
@@ -87,10 +87,11 @@ assert(model.body == written and stored().key_interval.letters == 1 and
 preserved()
 
 position=61
+assert(calls.c == 1,"A pitch or key change repeated original chart recognition")
 app.event("suspend","","")
 local before_views,before_calls=presents,calls.j
 app=application.new(platform)
-assert(model.body == written and position == 61 and calls.j == before_calls+1,
+assert(model.body == written and position == 61 and calls.j == before_calls+1 and calls.c == 2,
   "Process recreation lost checked key settings or viewport")
 app.event("resume","","")
 assert(presents == before_views+1,"Restored keyed chart was presented twice")
@@ -114,6 +115,6 @@ app=application.new(platform)
 app.event("resume","","")
 assert(files["library.txt"] == "corrupt" and writes == before_writes,
   "Unreadable startup bytes were overwritten")
-assert(not calls.b and not calls.c,"Production reader used the old separate managed requests")
+assert(not calls.b,"Production reader used the separate text rendering request")
 assert(os.remove(request_path))
 print("PASS\tLIVE checked startup: Unicode text/spans; one j; restored state; unchanged resume; transpose/capo; display/written keys; recreation; source/setlist preservation; checked corrupt-state refusal")

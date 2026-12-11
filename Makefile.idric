@@ -84,6 +84,7 @@ comparisons: build/exec/lua-host
 	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric -o checked-request
 	cp "$(SUPPORT)" build/exec/checked-request_app/
 	./build/exec/lua-host contingency/startup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/startup-request.txt"
+	./build/exec/lua-host contingency/prepared-chart-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/prepared-request.txt"
 	./build/exec/lua-host contingency/cleanup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/cleanup-request.txt"
 	$(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/KeyRows.idric
 	$(IDRIC) -Werror --source-dir $(CORE) $(CORE)/KeyRows.idric -o key-rows

@@ -118,6 +118,54 @@ assert(state().songs[2].source == original,"Failed-write retry lost the requeste
 -- Older libraries have no cleanup records. Reopening them must not change
 -- even chart text that the new cleaner can recognise as advertising.
 local function field(value) return assert(utf8.len(value))..":"..value end
+-- Compare a compact semitone transition with the full checked protocol,
+-- including the entire durable library, an independently moved viewport,
+-- written and display keys, repeated IDs, and cleanup backup bytes.
+local fixture={size=23,speed=28,instrument="Ukulele",auto_cleanup=false,
+  songs={{id="x",title="🧪 Tune",source=cleaned,original_source=original},
+    {id="y",title="Archive",source=after:rep(100)}},
+  setlists={{name="Show",ids={"y","x","y"}}},
+  session={id="x",screen="reading_song",shift=2,capo=1,scroll=9},
+  key_interval={letters=1,semitones=2,source_key={source="C major"},destination_key={source="D major"}},
+  display_key={source="D major"}}
+local seeded=application.encode(fixture)
+local function compare_step(direction,compact,retry)
+  local before_bytes=files["library.txt"]
+  local before=state()
+  before.session.scroll=position
+  local full="u"..field(application.encode(before))..field(direction).."0:0:0:"
+  local reference=checked(full)
+  assert(reference:sub(1,1) == "1","Full checked semitone was refused")
+  calls={}
+  fail_write=retry
+  app.event(direction,"","")
+  local transitions=0
+  for _,request in ipairs(calls) do
+    if request:sub(1,1) == "u" then
+      transitions=transitions+1
+      if compact then
+        assert(#request < 256 and not request:find("Archive",1,true) and not request:find("🧪 Tune",1,true),
+          "Admitted semitone sent song payloads through the managed transition")
+        print(("CHECK\t%s checked transition: %d bytes, full library %d bytes"):format(direction,#request,#full))
+      else assert(request == full,"Unverified semitone omitted unadmitted records") end
+    end
+  end
+  assert(transitions == 1,"Expected exactly one checked semitone transition")
+  if retry then
+    assert(files["library.txt"] == before_bytes,"Failed semitone write replaced durable bytes")
+    fail_write=false
+    app.event("suspend","","")
+  end
+  assert(files["library.txt"] == reference:sub(2),"Saved semitone differs from the full checked transition")
+end
+files={["library.txt"]=seeded}
+app=application.new(platform)
+position=42; compare_step("up",false,false)
+files={["library.txt"]=seeded}
+app=application.new(platform)
+app.event("resume","","")
+position=73; compare_step("up",true,true)
+position=88; compare_step("down",true,false)
 local legacy="ChordReader/Idric/1\nP2:202:246:GuitarS1:16:Legacy"..field(original)..
   "R1:112:reading_song1:01:01:0"
 assert(checked("v"..legacy):sub(1,1) == "1","Checked reader refused an older library")

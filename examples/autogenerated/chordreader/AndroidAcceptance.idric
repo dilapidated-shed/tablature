@@ -391,7 +391,7 @@ single_startup_view log =
   log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
   log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
   log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
-  log_count "IDRIC_REQUEST code=c " log ≟ 0 &&
+  log_count "IDRIC_REQUEST code=c " log ≟ 1 &&
   not (isInfixOf "success=0" log)
 
 -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
@@ -432,15 +432,18 @@ self_test = do
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
   let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      recognition = "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
       validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
       view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
       startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
-      good = chart ++ view ++ startup ++ validation ++ resumed
+      good = recognition ++ chart ++ view ++ startup ++ validation ++ resumed
   require "One checked startup View is accepted" (single_startup_view good)
   require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
   require "Skipped startup admission is rejected"
-    (not (single_startup_view (chart ++ view ++ startup ++ resumed)))
+    (not (single_startup_view (recognition ++ chart ++ view ++ startup ++ resumed)))
+  require "Skipped source recognition is rejected"
+    (not (single_startup_view (chart ++ view ++ startup ++ validation ++ resumed)))
   require "Repeated recognition is rejected"
     (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
   require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
