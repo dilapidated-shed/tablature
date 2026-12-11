@@ -56,7 +56,7 @@ package.loaded.music=music
 local application=require("app")
 local function scenario(stored)
   local files={["library.txt"]=stored}
-  local calls={j=0,v=0,write=0,present=0}
+  local calls={c=0,j=0,v=0,write=0,present=0}
   local state={position=0,reject_validation=false,reject_present=false}
   local platform={
     read=function(name) return files[name] end,
@@ -76,6 +76,7 @@ local function scenario(stored)
         if state.reject_validation then return "0Fictional validation refusal" end
         return "1"..command:sub(2)
       end
+      if op == "c" then return "10\t2\t0\t2\t0\t2\tAm\tAm\n" end
       local decoded=application.decode(command:sub(2))
       local text=assert(decoded.songs[1]).source
       return "1"..field(text).."0\t2\t0\t2\t0\t2\tAm\tAm\n"

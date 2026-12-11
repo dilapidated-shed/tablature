@@ -100,3 +100,24 @@ Supplementary Lua transport checks pass with negative-offset event/suspend
 inputs, and a ninth mutant removing the normalization is rejected. The test
 fails before the frontend repair. No physical fix or layout-jump cause is
 claimed from this host scenario.
+
+## December 11 semitone repair
+
+In the API34 emulator [timing archive for revision 34789b0](https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810),
+26 semitone callbacks took 5,361 ms in total. Rendering the selected chart
+took 3,167 ms, passing the library through the checked transition took 1,603 ms,
+presenting Views took 530 ms and durable writes took 37 ms.
+
+The reader now obtains the checked positions of all chords in the immutable
+source when opening a chart. For each new shift it submits one line per
+distinct original chord spelling to the same checked renderer. The frontend
+copies the untouched lyrics and separators between the checked replacements
+and adjusts each highlight for the resulting UTF-16 width. Whole-chart text,
+each chord action, fingering key and all three position units have a
+differential test against the full-chart renderer.
+
+After admission of a complete snapshot, raising or lowering a semitone sends
+only the reader settings, the current session and the selected identifier
+through the existing checked transition. The full library is still written
+atomically. An unverified snapshot uses the full transition, and a failed save
+can be retried.
