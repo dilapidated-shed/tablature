@@ -381,6 +381,19 @@ exercise_removal target nonce first_title original = do
 log_count : Text → Text → Number
 log_count marker log = length (filter (isInfixOf marker) (lines log))
 
+completed_save_since : Text → Text → Bool
+completed_save_since before current =
+  isPrefixOf before current &&
+  any (\line ⇒ isInfixOf "EVENT_LATENCY event=save " line && elem "success=1" (words line))
+      (lines (pack (drop (length (unpack before)) (unpack current))))
+
+wait_for_save_completion : Target → List Text → Text → Nat → IO Text
+wait_for_save_completion target arguments before Z = fail_check "Imported chart Save did not finish before the semitone trial"
+wait_for_save_completion target arguments before (S attempts) = do
+  current ← remote target arguments
+  if completed_save_since before current then pure current
+    else do sleep 1; wait_for_save_completion target arguments before attempts
+
 ||| The input is already scoped to the newly started application process.
 ||| These are synchronous work counts, not first-frame timing assertions.
 single_startup_view : Text → Bool
@@ -438,6 +451,12 @@ self_test = do
       startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
       good = recognition ++ chart ++ view ++ startup ++ validation ++ resumed
+  let saved = "EVENT_LATENCY event=save elapsed_ms=1345 success=1\n"
+  require "A prior Save or a newly rendered chart cannot start the semitone trial"
+    (not (completed_save_since saved (saved ++ chart ++ view)))
+  require "Only the new successful Save completion starts the semitone trial"
+    (completed_save_since saved (saved ++ chart ++ view ++ saved) &&
+     not (completed_save_since saved (saved ++ "EVENT_LATENCY event=save elapsed_ms=1 success=0\n")))
   require "One checked startup View is accepted" (single_startup_view good)
   require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
   require "Skipped startup admission is rejected"
@@ -622,15 +641,17 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     (mutant_status ≟ 73 && isInfixOf "FAIL ChordReader checked DEX operation" mutant_output)
   let first_title = "Idric acceptance " ++ nonce ++ " First"
   let second_title = "Idric acceptance " ++ nonce ++ " Second"
+  timing_pid ← remote target ["pidof", package_name]
+  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
+  before_import ← remote target timing_arguments
   import_text target (first_title ++ ".txt") fixture_source
   library ← stored target
   first ← case find_song first_title library of
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
-  timing_pid ← remote target ["pidof", package_name]
-  let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
-  before_steps ← remote target timing_arguments
+  -- Save writes the library before its managed chart request and presentation finish.
+  before_steps ← wait_for_save_completion target timing_arguments before_import 10
   ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
