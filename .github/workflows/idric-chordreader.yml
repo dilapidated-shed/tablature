@@ -1,9 +1,9 @@
 name: Checked Idric core and signed Android candidates
 on:
   push:
-    branches: [master, implementation/idric-chordreader]
+    branches: [tablature, implementation/idric-chordreader]
   pull_request:
-    branches: [master]
+    branches: [tablature]
   workflow_dispatch:
 permissions:
   contents: read
