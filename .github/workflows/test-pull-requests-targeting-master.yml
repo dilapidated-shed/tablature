@@ -1,7 +1,7 @@
-name: Test pull requests targeting `master`
+name: Test pull requests targeting `tablature`
 on:
   pull_request:
-    branches: [master]
+    branches: [tablature]
 
 jobs:
   test:
