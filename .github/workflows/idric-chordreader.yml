@@ -159,7 +159,7 @@ jobs:
       - name: Verify exact accepted baseline APK bytes
         run: sha256sum -c ci/chordreader-baseline.sha256
       - name: Execute checked core and live cross-language comparisons
-        run: make -f Makefile.idric test assets startup-benchmark
+        run: make -f Makefile.idric test assets degree-plan-test startup-benchmark
       - name: Build ARM32 API19, ARM64 API21 and emulator platform boundaries
         run: make -f Makefile.idric native-arm32 native-arm64 native-emulator acceptance-driver
       - name: Diagnose individual Android resources

@@ -101,6 +101,10 @@ startup-benchmark:
 	cp "$(SUPPORT)" build/exec/startup-bench_app/
 	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
 
+.PHONY: degree-plan-test
+degree-plan-test: dex build/exec/lua-host
+	./build/exec/lua-host contingency/degree-plan-test.lua build/exec/chordreader-pitch.dex.plan
+
 dex:
 	$(MAKE) -C "$(MANAGED_DEX_REPO)/dex/idric" driver IDRIC="$(IDRIC)"
 	IDRIS2_PATH="$(MANAGED_DEX_REPO)/dex/idric/build/ttc" "$(MANAGED_DEX_REPO)/dex/idric/build/exec/idric-dex" --cg dex --directive managed-exports -p contrib --source-dir "$(ROOT)/$(CORE)" --output-dir "$(ROOT)/build/exec" "$(ROOT)/$(CORE)/ManagedCore.idric" -o chordreader-pitch
