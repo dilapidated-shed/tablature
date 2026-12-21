@@ -96,11 +96,13 @@ comparisons: build/exec/lua-host
 	./build/exec/lua-host contingency/key-regression-test.lua "$(ROOT)" build/exec/key-regressions.tsv
 
 .PHONY: startup-benchmark
-startup-benchmark:
+startup-benchmark: build/exec/lua-host
 	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric
 	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric -o startup-bench
 	cp "$(SUPPORT)" build/exec/startup-bench_app/
 	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
+	./build/exec/startup-bench phases > build/exec/startup-checked.tsv
+	./build/exec/lua-host contingency/startup-phases.lua "$(ROOT)" > build/exec/startup-presentation.tsv
 
 .PHONY: degree-plan-test
 degree-plan-test: dex build/exec/lua-host

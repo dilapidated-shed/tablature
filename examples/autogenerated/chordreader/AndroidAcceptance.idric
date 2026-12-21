@@ -192,17 +192,17 @@ startup_controls xml =
   isInfixOf ("package=\"" ++ package_name ++ "\"") xml &&
   (saved_screen "up" xml || isJust (button_position "setlists" xml))
 
-wait_for_start : Target → Nat → IO ()
+wait_for_start : Target → Number → IO Text
 wait_for_start target Z = fail_check "Startup did not reach the reader or songbook controls"
 wait_for_start target (S remaining) = do
   xml ← ui target
-  if startup_controls xml then pure ()
+  if startup_controls xml then pure xml
     else do sleep 1; wait_for_start target remaining
 
 start_application : Target → IO ()
 start_application target = do
   ignore (remote target ["am", "start", "-n", activity_name])
-  wait_for_start target 10
+  ignore (wait_for_start target 10)
 
 stored : Target → IO ReaderState
 stored target = do
@@ -600,6 +600,130 @@ single_startup_view pid log =
     polled line = isInfixOf "IDRIC_APPLICATION_EXECUTED command=v" line &&
       startup_thread pid True line
 
+-- Accept the Activity buffer only. Exclude splash screens, task leashes,
+-- SurfaceViews and names that merely contain our package or component.
+fresh_layer : Text → Text → Maybe Text
+fresh_layer before current = do
+  guard (not (any (isPrefixOf "UNAVAILABLE") [before, current]))
+  guard (any (\name ⇒ isInfixOf "StatusBar" name || isInfixOf "NavigationBar" name)
+    (lines before))
+  [layer] ← pure (filter matches (map trim (lines current))) | _ ⇒ Nothing
+  guard (not (elem layer (map trim (lines before))))
+  pure layer
+  where
+    matches : Text → Bool
+    matches name = case forget (Data.Text.split (≟ '#') name) of
+      [component, serial] ⇒ elem component [activity_name, activity_name ++ "(BLAST)"] &&
+        serial /= "" && all isDigit (unpack serial)
+      _ ⇒ False
+
+-- FrameTracker dumps 127 completed slots in order after its refresh period.
+-- Require leading unused slots so the earliest sample hasn't been evicted.
+-- The second column is actualPresentTime. Never skip a pending first fence.
+first_present : Integer → Integer → Text → Maybe Integer
+first_present view_time tap_time raw = do
+  period :: slots ← pure (filter (/= "") (map trim (lines raw))) | _ ⇒ Nothing
+  refresh ← parsePositive {a=Integer} period
+  guard (refresh > 0 && length slots ≟ 127)
+  let empty = ["0", "0", "0"]
+      history = map words slots
+  guard (head' history ≟ Just empty)
+  first :: rest ← pure (dropWhile (≟ empty) history) | _ ⇒ Nothing
+  [_, actual, _] ← pure first | _ ⇒ Nothing
+  let valid = \row ⇒ length row ≟ 3 && row /= empty &&
+        all (\value ⇒ isJust (parsePositive {a=Integer} value)) row
+  guard (all valid (first :: rest))
+  presented ← parsePositive {a=Integer} actual
+  guard (presented >= view_time && presented < tap_time && presented > 0 &&
+    presented < 9223372036854775807)
+  pure presented
+
+-- Keep integer nanoseconds for the join with SurfaceFlinger. Logcat -v usec
+-- reports only six fractional digits and converts log times to monotonic.
+log_time : Text → Maybe Integer
+log_time entry = do
+  stamp ← head' (words entry)
+  [whole, fraction] ← pure (forget (Data.Text.split (≟ '.') stamp)) | _ ⇒ Nothing
+  guard (whole /= "" && length (unpack fraction) ≟ 6 && all isDigit (unpack (whole ++ fraction)))
+  micros ← parsePositive {a=Integer} (whole ++ fraction)
+  pure (micros × 1000)
+
+interaction_times : Text → Text → Text → Maybe (Integer, Integer, Integer, Integer)
+interaction_times pid nonce log = do
+  let entries = lines log
+      app = filter (\line ⇒ isPrefixOf [pid, pid, "I", "ChordReader:"] (drop 1 (words line))) entries
+      marker = \name ⇒ filter (\line ⇒ drop 3 (words line) ≟ ["I", "TablatureProbe:", nonce, name]) entries
+  [launch] ← pure (marker "launch") | _ ⇒ Nothing
+  [tap] ← pure (marker "tap") | _ ⇒ Nothing
+  [view] ← pure (filter initial_view app) | _ ⇒ Nothing
+  [resume, clicked] ← pure (filter (isInfixOf "EVENT_LATENCY event=") app) | _ ⇒ Nothing
+  guard (successful "EVENT_LATENCY event=resume " resume &&
+         successful "EVENT_LATENCY event=key-menu " clicked && healthy_log (unlines app))
+  began ← log_time launch
+  built ← log_time view
+  resumed ← log_time resume
+  sent ← log_time tap
+  completed ← log_time clicked
+  guard (began < built && built <= resumed && resumed < sent && sent < completed)
+  pure (began, built, sent, completed)
+
+marked : Target → Text → Text → List Text → IO ()
+marked target nonce name arguments =
+  ignore (device target ["shell", "-n",
+    escapeCmd ["log", "-p", "i", "-t", "TablatureProbe", nonce ++ " " ++ name] ++
+    " && " ++ escapeCmd arguments])
+
+-- Missing SurfaceFlinger support is an unknown measurement. Keep the raw
+-- diagnostic and continue testing the independent interaction.
+surface_stats : Target → List Text → IO Text
+surface_stats target arguments = do
+  (output, status) ← System.Escaped.run ["timeout", "10", target.adb, "-s", target.serial,
+    "shell", "-n", escapeCmd (["dumpsys", "SurfaceFlinger"] ++ arguments)]
+  pure (if status ≟ 0 then output else "UNAVAILABLE exit=" ++ show status ++ " " ++ trim output)
+
+observe_restoration : Target → Text → Text → Text → Text → IO ()
+observe_restoration target nonce pid previous_layers closed = do
+  let base = "android-startup-" ++ nonce
+  retain (base ++ "-closed.xml") closed
+  require "The restored reader has a closed key menu before the timed tap"
+    (panel_matches closed ["key-menu"] ["capo-down", "capo-up"])
+  Just (x, y) ← pure (button_position "key-menu" closed)
+    | Nothing ⇒ fail_check "Key menu has no visible target"
+  marked target nonce "tap" ["input", "tap", show x, show y]
+  current_layers ← surface_stats target ["--list"]
+  let selected = fresh_layer previous_layers current_layers
+  history ← case selected of
+    Just layer ⇒ surface_stats target ["--latency", layer]
+    Nothing ⇒ pure "UNAVAILABLE no unique fresh Activity layer"
+  retain (base ++ "-surface.log") ("BEFORE\n" ++ previous_layers ++ "\nAFTER\n" ++
+    current_layers ++ "\nLAYER\n" ++ fromMaybe "UNKNOWN" selected ++ "\nHISTORY\n" ++ history)
+  opened ← ui target
+  retain (base ++ "-opened.xml") opened
+  process_log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "--pid", pid]
+  retain (base ++ "-process.log") process_log
+  log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "-v", "monotonic",
+    "-v", "usec", "-s", "TablatureProbe:I", "ChordReader:I"]
+  retain (base ++ "-events.log") log
+  live ← remote target ["pidof", package_name]
+  require "The first tap opened the key controls in the restored process"
+    (trim live ≟ pid && isInfixOf ("package=\"" ++ package_name ++ "\"") opened &&
+     panel_matches opened ["key-menu", "capo-down", "capo-up"] ["edit", "share"])
+  Just (began, built, sent, completed) ← pure (interaction_times pid nonce log)
+    | Nothing ⇒ fail_check "Missing or ambiguous launch and first successful tap timestamps"
+  let frame = first_present built sent history
+      elapsed = maybe "UNKNOWN" (\stamp ⇒ show (stamp − began)) frame
+      receipt = "pid\t" ++ pid ++ "\nlaunch_monotonic_ns\t" ++ show began ++
+        "\nlaunch_to_first_view_call_end_ns\t" ++ show (built − began) ++
+        "\nlaunch_to_first_surface_present_ns\t" ++ elapsed ++
+        "\nlaunch_to_first_verified_key_menu_callback_ns\t" ++ show (completed − began) ++
+        "\ntap_command_to_callback_ns\t" ++ show (completed − sent) ++ "\n"
+  retain (base ++ ".tsv") receipt
+  putStrLn receipt
+  click target "key-menu"
+  restored ← ui target
+  require "The timing probe leaves the key menu closed"
+    (panel_matches restored ["key-menu"] ["capo-down", "capo-up"])
+
 -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
 -- ClipData for URI grants. Reuse the exact URI authorized by the genuine
 -- document picker instead of inventing a provider/document identifier.
@@ -707,6 +831,39 @@ self_test = do
       render = recognition ++ chart ++ view
       validated = validation ++ poll ++ ready
       good = shown ++ render ++ validated
+  let layer = activity_name ++ "#15"
+      prior = "StatusBar#5\nSplash Screen " ++ activity_name ++ "#10\n"
+  require "Only the unique fresh Activity buffer can supply a frame time"
+    (fresh_layer prior (prior ++ layer) ≟ Just layer &&
+     isNothing (fresh_layer prior prior) &&
+     isNothing (fresh_layer "" layer) &&
+     isNothing (fresh_layer prior ("UNAVAILABLE exit=124\n" ++ layer)) &&
+     isNothing (fresh_layer (prior ++ layer) layer) &&
+     isNothing (fresh_layer prior (layer ++ "\n" ++ activity_name ++ "#16")))
+  let frame_row = "30 70 50\n"
+      ring = "16666666\n" ++ concat (replicate 125 "0 0 0\n")
+      first = first_present 40 90
+  require "The first actual presentation differs from desired and ready times"
+    (first (ring ++ frame_row ++ "55 85 65\n") ≟ Just 70)
+  require "Missing, wrapped, malformed, stale or unresolved first frames stay unknown"
+    (all (\raw ⇒ isNothing (first raw))
+      [ring, ring ++ frame_row, "16666666\n" ++ concat (replicate 127 frame_row),
+       ring ++ "30 0 31\n" ++ frame_row, ring ++ "30 abc 31\n" ++ frame_row,
+       ring ++ "30 39 31\n" ++ frame_row, ring ++ "30 90 31\n" ++ frame_row,
+       ring ++ "30 9223372036854775807 31\n" ++ frame_row])
+  let mark = "1.000001 21 21 I TablatureProbe: trial launch\n"
+      tap_mark = "2.080002 22 22 I TablatureProbe: trial tap\n"
+      cold = mark ++ "1.020001 61 61 I ChordReader: " ++ preview ++
+        "1.030001 61 61 I ChordReader: " ++ resumed
+      callback = "2.110002 61 61 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=1\n"
+      times = interaction_times "61" "trial"
+  require "Launch and first verified callback share the fresh process and monotonic epoch"
+    (times (cold ++ tap_mark ++ callback) ≟ Just (1000001000, 1020001000, 2080002000, 2110002000) &&
+     isNothing (times (cold ++ callback)) &&
+     isNothing (times (mark ++ cold ++ tap_mark ++ callback)) &&
+     isNothing (times (cold ++ tap_mark ++ callback ++ callback)) &&
+     isNothing (times (cold ++ tap_mark ++ "2.140002 61 68 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=1\n")) &&
+     isNothing (times (cold ++ tap_mark ++ "2.140002 61 61 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=0\n")))
   require "Startup admits the library after the checked song and reuses its tree and chart"
     (accept_start good &&
      accept_start (preview ++ recognition ++ startup ++ resumed ++ chart ++ view ++ validated) &&
@@ -1005,12 +1162,16 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "faster"
   ignore (remote target ["am", "force-stop", package_name])
   before_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
-  start_application target
+  previous_layers ← surface_stats target ["--list"]
+  marked target nonce "launch" ["am", "start", "-n", activity_name]
+  restored_view ← wait_for_start target 10
   reopened ← stored target
   require "Process restart keeps source and interval" (reopened.transpose_semitones ≟ -1 &&
     reopened.scroll_position ≟ paused.scroll_position &&
     maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title reopened))
   restored_pid ← remote target ["pidof", package_name]
+  require "Restored chart is in a fresh process"
+    (trim restored_pid /= trim timing_pid && trim restored_pid /= "" && all isDigit (unpack (trim restored_pid)))
   let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
         elem ("desired=" ++ show paused.scroll_position) (words entry) &&
         elem ("actual=" ++ show paused.scroll_position) (words entry)
@@ -1028,6 +1189,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Restoring an unchanged songbook preserves its exact bytes" (after_restore ≟ before_restore)
   require "Restart restores the actual Android viewport after layout"
     (in_order [checked_refresh, ready_reader, viewport] (lines restored_log))
+  observe_restoration target nonce (trim restored_pid) previous_layers restored_view
   ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
   sleep 1
   backgrounded ← stored target

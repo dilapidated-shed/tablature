@@ -218,6 +218,8 @@ jobs:
             build/exec/library-fixture.txt
             build/exec/key-regressions.tsv
             build/exec/startup-host-benchmark.tsv
+            build/exec/startup-checked.tsv
+            build/exec/startup-presentation.tsv
             build/exec/dictionary-index.sha256
             build/exec/unicode-minus-control.txt
             build/exec/codegen-error-control.txt
@@ -230,6 +232,7 @@ jobs:
             build/exec/android-last-ui.xml
             build/exec/android-ui-dump.txt
             build/exec/android-restored.log
+            build/exec/android-startup-*
             build/exec/android-interaction-latency.log
             build/exec/android-shared-*
             build/exec/chordreader-*.png
