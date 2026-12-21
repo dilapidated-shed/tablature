@@ -3,7 +3,6 @@
 -- musical operations and reader transitions. The legacy host reference remains
 -- available only for retained comparison tests.
 local music=require("music")
-local json=require("json")
 local header="ChordReader/Idric/1\n"
 local function field(text) return assert(utf8.len(text))..":"..text end
 local function basename(name) return name:gsub("^.*[/\\:]",""):gsub("%.txt$",""):gsub("%.pl$","") end
@@ -51,7 +50,7 @@ local function encode(state,block)
   end
   return table.concat(pieces)
 end
-local function decode(raw)
+local function decode(raw,defer_keys)
   assert(raw:sub(1,#header) == header,"Unrecognised library header")
   local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local position=#header+1
@@ -97,15 +96,21 @@ local function decode(raw)
       state.key_interval={letters=assert(tonumber(read_field())),semitones=assert(tonumber(read_field()))}
     elseif kind == "T" then
       local source,destination=read_field(),read_field()
-      local interval,problem=music.key_interval(source,destination)
-      assert(interval,problem)
-      assert(state.key_interval and state.key_interval.letters == interval.letters and
-        state.key_interval.semitones == interval.semitones,"Stored keys disagree with the written interval")
-      state.key_interval=interval
+      if defer_keys then
+        -- Opaque spellings until the worker checks their agreement with K.
+        local interval=assert(state.key_interval,"Missing written interval")
+        interval.source_key,interval.destination_key={source=source},{source=destination}
+      else
+        local interval,problem=music.key_interval(source,destination)
+        assert(interval,problem)
+        assert(state.key_interval and state.key_interval.letters == interval.letters and
+          state.key_interval.semitones == interval.semitones,"Stored keys disagree with the written interval")
+        state.key_interval=interval
+      end
     elseif kind == "H" then
-      local key,problem=music.parse_key(read_field())
-      assert(key,problem)
-      state.display_key=key
+      local spelling=read_field()
+      if defer_keys then state.display_key={source=spelling}
+      else state.display_key=assert(music.parse_key(spelling)) end
     else error("Unknown stored library record "..kind) end
   end
   assert(state.size >= 8 and state.size <= 96 and state.speed >= 0,"Invalid reader settings")
@@ -144,7 +149,7 @@ local function online_chart(raw)
   local closing=opening and raw:find(quote,opening+1,true)
   local encoded=closing and raw:sub(opening+1,closing-1)
   if encoded then
-    local content=json.decode(html_entities(encoded))
+    local content=require("json").decode(html_entities(encoded))
     local store=type(content) == "table" and content.store
     local page=type(store) == "table" and store.page
     local data=type(page) == "table" and page.data
@@ -194,7 +199,7 @@ local function new(platform)
   end
   local locked,notice=false,""
   if raw then
-    local passed,loaded=pcall(decode,raw)
+    local passed,loaded=pcall(decode,raw,work and true)
     if passed then state=loaded else locked=true; notice="Stored library could not be read. Its bytes have been preserved: "..tostring(loaded) end
   end
   local session=state.session or {}
@@ -221,8 +226,9 @@ local function new(platform)
   local pending_setlist_delete_name=nil
   local dictionaries,custom={},{}
   local function custom_name(instrument) return instrument == "Guitar" and "custom-guitar.crd" or "custom-ukulele.crd" end
-  for _,instrument in ipairs {"Guitar","Ukulele"} do
-    custom[instrument]={}
+  local function fingerings(instrument)
+    if custom[instrument] then return custom[instrument] end
+    local entries={}
     local content=platform.read(custom_name(instrument))
     if content then for _,line in ipairs(lines(content)) do
       local spelling,positions=line:match("^(.-):%s*(.-)$")
@@ -232,11 +238,13 @@ local function new(platform)
         for fret in positions:gmatch("[^%-]+") do frets[#frets+1]=tonumber(fret) or -1 end
         local key=music.print(chord)
         if #frets == (instrument == "Guitar" and 6 or 4) then
-          custom[instrument][key]=custom[instrument][key] or {}
-          table.insert(custom[instrument][key],frets)
+          entries[key]=entries[key] or {}
+          table.insert(entries[key],frets)
         end
       end
     end end
+    custom[instrument]=entries
+    return entries
   end
   local function save_custom()
     local output,keys={},{}
@@ -251,7 +259,11 @@ local function new(platform)
     end
     return platform.write(custom_name(state.instrument),table.concat(output,"\n").."\n")
   end
-  local left_handed=platform.read("laterality.txt") == "left"
+  local left_handed
+  local function is_left_handed()
+    if left_handed == nil then left_handed=platform.read("laterality.txt") == "left" end
+    return left_handed
+  end
   local function song_by_id(id)
     for _,song in ipairs(state.songs) do if song.id == id then return song end end
   end
@@ -408,7 +420,7 @@ local function new(platform)
       return entries
     end
     local asset=state.instrument == "Guitar" and "guitar_chords.json" or "ukulele_chords.json"
-    local data,problem=json.decode(assert(platform.asset(asset),"Missing original chord dictionary"))
+    local data,problem=require("json").decode(assert(platform.asset(asset),"Missing original chord dictionary"))
     assert(data,problem)
     local entries={}
     if state.instrument == "Guitar" then
@@ -490,6 +502,72 @@ local function new(platform)
       if platform.application_request then row(actions,"delete-song","Delete song") end
     end
   end
+  local function song_rows(model)
+    local actions=model.actions
+    local count=#state.songs
+    local pages=math.max(1,math.ceil(count/page_size))
+    page=math.max(1,math.min(page,pages))
+    if pages > 1 then
+      model.title="Songs  ·  "..page.." / "..pages
+      if page > 1 then add(actions,"previous-songs","Previous",true) end
+      if page < pages then add(actions,"next-songs","Next",page == 1) end
+    end
+    model.fixed_actions=#actions
+    model.body=#state.songs == 0 and "No songs saved. Create a song or import a plain-text chart." or ""
+    for index=(page-1)*page_size+1,math.min(page*page_size,count) do
+      local song=state.songs[index]
+      row(actions,"open:"..song.id,song.title)
+    end
+  end
+  local function prepare_chart(song)
+    -- These are the exact reader_text dependencies: selected source, chromatic
+    -- shift, capo, written interval and optional display key. Size, speed,
+    -- viewport and navigation do not change the checked rendered chart.
+    local key_interval=state.key_interval
+    local interval_key=key_interval and (field(tostring(key_interval.letters))..
+      field(tostring(key_interval.semitones))..
+      field(key_interval.source_key and music.print_key(key_interval.source_key) or "")..
+      field(key_interval.destination_key and music.print_key(key_interval.destination_key) or "")) or ""
+    local display_key=state.display_key and music.print_key(state.display_key) or ""
+    -- Compare the immutable source rather than allocate a chart-sized cache key.
+    if not cached_chart or cached_chart.song_id ~= song.id or
+      cached_chart.song_source ~= song.source or cached_chart.shift ~= shift or
+      cached_chart.capo ~= capo or cached_chart.interval_key ~= interval_key or
+      cached_chart.display_key ~= display_key then
+      if not opening then capture_session() end
+      local same=cached_chart and cached_chart.song_source == song.source
+      local chart={song_id=song.id,song_source=song.source,shift=shift,capo=capo,
+        interval_key=interval_key,display_key=display_key,layout=same and cached_chart.layout}
+      local render_state={setlists={},size=state.size,speed=state.speed,
+        instrument=state.instrument,session=state.session,key_interval=key_interval,
+        display_key=state.display_key,auto_cleanup=state.auto_cleanup}
+      local function render(submit)
+        local body,recognised
+        if platform.application_request then
+          chart.layout=chart.layout or music.prepare_chart(song.source,submit)
+          local checked=music.render_prepared(chart.layout,function(compact_source)
+            render_state.songs={{id=song.id,title=song.title,source=compact_source}}
+            return encode(render_state)
+          end,submit)
+          body,recognised=checked.text,checked.spans
+        else
+          local interval=state.key_interval or music.interval(shift)
+          local capo_interval=music.interval(-capo)
+          body=music.render(song.source,{letters=interval.letters+capo_interval.letters,
+            semitones=interval.semitones-capo})
+          recognised=music.recognise(body)
+        end
+        local spans,chords,seen={},{},{}
+        for _,located in ipairs(recognised) do
+          spans[#spans+1]={located.beginning.units,located.ending.units}
+          local spelling=music.print(located.chord)
+          if not seen[spelling] then chords[#chords+1]=spelling; seen[spelling]=true end
+        end
+        chart.body,chart.spans,chart.chords=body,spans,chords
+      end
+      return chart,render
+    end
+  end
   local function present()
     presentation_ready=false
     if mode ~= "reader" and cached_chart and cached_chart.pending then
@@ -517,20 +595,7 @@ local function new(platform)
     if mode == "library" then
       model.title="Songs"
       row(actions,"new","New song","import","Import / Search")
-      local count=#state.songs
-      local pages=math.max(1,math.ceil(count/page_size))
-      page=math.max(1,math.min(page,pages))
-      if pages > 1 then
-        model.title="Songs  ·  "..page.." / "..pages
-        if page > 1 then add(actions,"previous-songs","Previous",true) end
-        if page < pages then add(actions,"next-songs","Next",page == 1) end
-      end
-      model.fixed_actions=#actions
-      model.body=#state.songs == 0 and "No songs saved. Create a song or import a plain-text chart." or ""
-      for index=(page-1)*page_size+1,math.min(page*page_size,count) do
-        local song=state.songs[index]
-        row(actions,"open:"..song.id,song.title)
-      end
+      song_rows(model)
     elseif mode == "batch" then
       if batch.busy then
         model.title="Importing files"
@@ -562,51 +627,9 @@ local function new(platform)
       if state.display_key then
         model.notice=model.notice.."\nPreferred roots: "..music.print_key(state.display_key)
       end
-      -- These are the exact reader_text dependencies: selected source, chromatic
-      -- shift, capo, written interval and optional display key. Size, speed,
-      -- viewport and navigation do not change the checked rendered chart.
-      local key_interval=state.key_interval
-      local interval_key=key_interval and (field(tostring(key_interval.letters))..
-        field(tostring(key_interval.semitones))..
-        field(key_interval.source_key and music.print_key(key_interval.source_key) or "")..
-        field(key_interval.destination_key and music.print_key(key_interval.destination_key) or "")) or ""
-      local display_key=state.display_key and music.print_key(state.display_key) or ""
-      -- Compare the immutable source rather than allocate a chart-sized cache key.
-      if not cached_chart or cached_chart.song_id ~= song.id or
-        cached_chart.song_source ~= song.source or cached_chart.shift ~= shift or
-        cached_chart.capo ~= capo or cached_chart.interval_key ~= interval_key or
-        cached_chart.display_key ~= display_key then
-        capture_session()
+      local chart,render=prepare_chart(song)
+      if chart then
         local same=cached_chart and cached_chart.song_source == song.source
-        local chart={song_id=song.id,song_source=song.source,shift=shift,capo=capo,
-          interval_key=interval_key,display_key=display_key,layout=same and cached_chart.layout}
-        local render_state={setlists={},size=state.size,speed=state.speed,
-          instrument=state.instrument,session=state.session,key_interval=key_interval,
-          display_key=state.display_key,auto_cleanup=state.auto_cleanup}
-        local function render(submit)
-          local body,recognised
-          if platform.application_request then
-            chart.layout=chart.layout or music.prepare_chart(song.source,submit)
-            local checked=music.render_prepared(chart.layout,function(compact_source)
-              render_state.songs={{id=song.id,title=song.title,source=compact_source}}
-              return encode(render_state)
-            end,submit)
-            body,recognised=checked.text,checked.spans
-          else
-            local interval=state.key_interval or music.interval(shift)
-            local capo_interval=music.interval(-capo)
-            body=music.render(song.source,{letters=interval.letters+capo_interval.letters,
-              semitones=interval.semitones-capo})
-            recognised=music.recognise(body)
-          end
-          local spans,chords,seen={},{},{}
-          for _,located in ipairs(recognised) do
-            spans[#spans+1]={located.beginning.units,located.ending.units}
-            local spelling=music.print(located.chord)
-            if not seen[spelling] then chords[#chords+1]=spelling; seen[spelling]=true end
-          end
-          chart.body,chart.spans,chart.chords=body,spans,chords
-        end
         if work then
           -- Keep the chart readable while the checked renderer runs. Rapid
           -- pitch changes supersede older renders, never the saved transitions.
@@ -690,8 +713,9 @@ local function new(platform)
       model.body="Delete this setlist? Its songs will stay saved.\n\n"..assert(pending_setlist_delete_name)
       row(actions,"cancel-delete-setlist","Cancel","confirm-delete-setlist","Delete")
     elseif mode == "settings" then
+      local hand=is_left_handed() and "left" or "right"
       model.title="Settings"
-      model.body=string.format("Text size: %d\nScroll speed: %d px/s\nInstrument: %s\nHand: %s\n\nOriginal ChordReader resources and GPLv3+ attribution are retained.",state.size,state.speed,state.instrument,left_handed and "left" or "right")
+      model.body=string.format("Text size: %d\nScroll speed: %d px/s\nInstrument: %s\nHand: %s\n\nOriginal ChordReader resources and GPLv3+ attribution are retained.",state.size,state.speed,state.instrument,hand)
       row(actions,"font-down","Smaller text","font-up","Larger text")
       row(actions,"slower","Slower scroll","faster","Faster scroll")
       row(actions,"instrument",state.instrument,"hand",left_handed and "Left-handed" or "Right-handed")
@@ -702,12 +726,12 @@ local function new(platform)
       model.title=selected_chord.." — "..state.instrument
       row(actions,"back-reader","Back to song","previous-variation","Previous","next-variation","Next")
       row(actions,"instrument",state.instrument,"custom","Custom fingering")
-      local variants=(custom[state.instrument] or {})[selected_chord] or
+      local variants=fingerings(state.instrument)[selected_chord] or
         dictionary()[music.fingering_lookup_key(assert(music.parse(selected_chord)))] or {}
       if #variants > 0 then
         variation=(variation-1)%#variants+1
         local frets={table.unpack(variants[variation])}
-        if left_handed then for index=1,math.floor(#frets/2) do frets[index],frets[#frets-index+1]=frets[#frets-index+1],frets[index] end end
+        if is_left_handed() then for index=1,math.floor(#frets/2) do frets[index],frets[#frets-index+1]=frets[#frets-index+1],frets[index] end end
         model.frets=frets; model.base_fret=99
         for _,fret in ipairs(frets) do if fret > 0 then model.base_fret=math.min(model.base_fret,fret) end end
         model.base_fret=model.base_fret == 99 and 1 or model.base_fret
@@ -823,15 +847,58 @@ local function new(platform)
       end)
     end)
   end
-  local function event(id,title,body)
-    if locked then return end
-    if opening then
-      -- A share or picker result can arrive while recreating the activity.
-      if id ~= "suspend" and id ~= "resume" then
-        opening[#opening+1]={id,title,body}
+  -- Read-only navigation is separate from the session being checked. No
+  -- control here can edit the stored data or replace the admission worker.
+  local function preview()
+    local song=opening.song
+    local model={title="Songs",notice="Checking songbook…",body="",size=state.size,actions={}}
+    if song then
+      local chart=not opening.chosen and cached_chart
+      model.title=song.title
+      model.keep_screen_on,model.separate_panel=true,true
+      row(model.actions,"library","Songs")
+      model.fixed_actions=1
+      chart_revision=chart_revision+1
+      model.chart_revision=chart_revision
+      if chart then
+        model.body,model.spans=chart.body,chart.spans
+        model.notice=string.format("Transpose %+d   Capo %d   ·   Checking songbook…",shift,capo)
+      else
+        model.body=song.source
+        model.notice="Original text   ·   Checking songbook…"
       end
+    else
+      if selected_song() then row(model.actions,"back-reader","Resume song") end
+      song_rows(model)
+    end
+    platform.present(model)
+    if song then platform.scroll(opening.position) end
+  end
+  local function browse(id,title,body)
+    if id == "library" and opening.song then
+      if not opening.chosen then opening.saved_position=viewport_position() end
+      opening.song,opening.chosen=nil,nil
+    elseif not opening.song and id == "next-songs" then page=page+1
+    elseif not opening.song and id == "previous-songs" then page=page-1
+    elseif not opening.song and id == "back-reader" and selected_song() then
+      opening.song,opening.position=selected_song(),opening.saved_position
+    elseif not opening.song and id:sub(1,5) == "open:" and song_by_id(id:sub(6)) then
+      opening.song,opening.position,opening.chosen=song_by_id(id:sub(6)),0,true
+    else
+      -- Replay external deliveries in order. Never queue a hidden control
+      -- (particularly Save or Delete) against a later, possibly different View.
+      if id == "incoming" or id == "import-start" or id == "incoming-batch" or
+        id == "download-draft" or id == "import_failed" or id == "exported" or
+        id == "export_failed" or id == "chart-result" or id == "chart-failed" or
+        id == "chart-cancelled" then opening[#opening+1]={id,title,body} end
       return
     end
+    opening.browsed=true
+    preview()
+  end
+  local function event(id,title,body)
+    if locked then return end
+    if opening then return browse(id,title,body) end
     if saving then
       if id == "cancel" then cancel_save(); present(); return end
       if id == "incoming" then cancel_save() else return end
@@ -855,7 +922,7 @@ local function new(platform)
       else
         -- WebView returns JSON. Never reparse rendered text as HTML, follow
         -- a returned URL or save it before the user reviews the draft.
-        local ok,result=pcall(json.decode,body)
+        local ok,result=pcall(require("json").decode,body)
         local text=ok and type(result)=="table" and result.text
         if id ~= "chart-result" or type(text) ~= "string" or
             (result.kind ~= "selection" and result.kind ~= "pre" and result.kind ~= "page") or
@@ -1021,8 +1088,7 @@ local function new(platform)
           else notice="Enter a valid chord and one fret or x per string" end
         end
         if spelling then
-          custom[state.instrument]=custom[state.instrument] or {}
-          custom[state.instrument][spelling]={frets}; selected_chord=spelling; variation=1
+          fingerings(state.instrument)[spelling]={frets}; selected_chord=spelling; variation=1
           if save_custom() then mode="diagram" else notice="Custom fingering could not be saved" end
         end
       else
@@ -1096,7 +1162,7 @@ local function new(platform)
       local instrument=state.instrument == "Guitar" and "Ukulele" or "Guitar"
       if platform.application_request then transition("instrument",instrument) else state.instrument=instrument end
       variation=1
-    elseif id == "hand" then left_handed=not left_handed; platform.write("laterality.txt",left_handed and "left" or "right")
+    elseif id == "hand" then left_handed=not is_left_handed(); platform.write("laterality.txt",left_handed and "left" or "right")
     elseif id == "delete-song" and mode == "reader" then
       pending_song_delete=assert(selected_song()).id; scrolling=false; mode="confirm-delete-song"
     elseif id == "cancel-delete-song" and mode == "confirm-delete-song" then
@@ -1234,56 +1300,90 @@ local function new(platform)
       end
     end
   end
-  -- The managed decoder represents input as individual characters. Keep
-  -- cold loading of a large collection off Android's window thread and bound
-  -- the working set by validating complete groups of songs, then validating
-  -- the cross-record structure. No write is possible during admission.
+  -- Use the same worker for the visible chart and for admission. A second
+  -- work.start would discard the first continuation. Short libraries used
+  -- to do the entire v round trip inside Android's initial onResume.
   local group_bytes=32768
-  if work and not locked and raw and #raw > group_bytes then
-    opening={}
-    local function progress(index)
-      platform.present({title="Opening songbook",notice="",body="Checking song "..index..
-        " of "..#state.songs.."…",size=18,actions={}})
-    end
+  if work and not locked and raw then
+    local restored=mode == "reader" and selected_song() or nil
+    opening={song=restored,position=scroll,saved_position=scroll}
+    preview()
     work.start(function(submit)
-      local input={songs={},setlists={},size=state.size,speed=state.speed,instrument=state.instrument,
-        auto_cleanup=state.auto_cleanup,session={id="",screen="song_library"}}
-      local function check()
+      if restored then
+        local chart,render=prepare_chart(restored)
+        -- A bad chart reply must not prevent checking the songbook.
+        -- The ordinary reader retries the render after admission in that case.
+        if pcall(render,submit) then
+          cached_chart=chart
+          if opening.song == restored and not opening.chosen then
+            opening.position=viewport_position()
+            preview()
+          end
+        end
+      end
+      local function check(input)
         local bytes=encode(input)
         assert(submit("v"..bytes) == "1"..bytes,"Stored songs could not be verified")
       end
+      local saved=state.session or {id="",screen="song_library"}
+      if #raw <= group_bytes then
+        check({songs=state.songs,setlists=state.setlists,session=saved,
+          size=state.size,speed=state.speed,instrument=state.instrument,
+          auto_cleanup=state.auto_cleanup,key_interval=state.key_interval,display_key=state.display_key})
+        return
+      end
+      -- Bound the managed character lists for large collections. Check
+      -- every chart and cleanup backup, then the complete cross-song index.
+      local input={songs={},setlists={},size=state.size,speed=state.speed,instrument=state.instrument,
+        auto_cleanup=state.auto_cleanup,session={id="",screen="song_library"}}
       local used=0
-      for i,song in ipairs(state.songs) do
+      for _,song in ipairs(state.songs) do
         local size=#song.source+#(song.original_source or "")+#song.title+#song.id
         if #input.songs > 0 and used+size > group_bytes then
-          check()
+          check(input)
           input.songs,used={},0
         end
-        if #input.songs == 0 then progress(i) end
         input.songs[#input.songs+1]=song
         used=used+size
       end
-      if #input.songs > 0 then check() end
+      if #input.songs > 0 then check(input) end
       input.songs={}
       for i,song in ipairs(state.songs) do
         input.songs[i]={id=song.id,title="",source="",original_source=song.original_source and ""}
       end
-      input.session=state.session or input.session
+      input.session=saved
       input.setlists,input.key_interval,input.display_key=state.setlists,state.key_interval,state.display_key
-      check()
+      check(input)
     end,function(ok)
       local queued=opening
-      opening=nil
-      if not ok then
+      local readable,latest=pcall(platform.read,"library.txt")
+      if not ok or not readable or latest ~= raw then
         locked=true
-        notice="Could not check the saved library. Your files were left untouched."
+        opening=nil
+        notice=ok and "The songbook changed or could not be read. Reopen the app. Your files were left untouched."
+          or "Could not check the saved library. Your files were left untouched."
         present()
         return
       end
       admit()
       raw_checked=snapshot() == raw
+      opening=nil
+      scroll=queued.saved_position
+      if queued.chosen then
+        -- Only the last selection becomes a real checked transition.
+        -- A raw preview of the same song may still need its styled text.
+        chart_revision=chart_revision+1
+        if transition("open",queued.song.id) then mode="reader" else mode="library" end
+      elseif queued.browsed then mode=queued.song and "reader" or "library" end
+      local list_position=mode=="library" and not queued.song and viewport_position()
+      if mode == "reader" then scroll=viewport_position() end
+      if queued.browsed then
+        allow_navigation=platform.stage_library
+        save()
+        allow_navigation=nil
+      end
       present()
-      event("resume","","")
+      if list_position and list_position > 0 then platform.scroll(list_position) end
       for _,args in ipairs(queued) do event(table.unpack(args)) end
     end)
   else present() end

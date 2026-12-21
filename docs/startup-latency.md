@@ -1,5 +1,42 @@
 # Chord Changes: startup and semitone latency acceptance
 
+## December 13 C67 reader update
+
+The multi-import build at `cc6bec031be87bf376e660c2b5f8fb32904431e1`
+ran a complete saved-library check on the window thread at sizes up to
+32 KiB. Above that boundary the reader waited for every song group and
+the cross-song check before showing a chart. Both paths also read custom
+fingerings and resolved named keys at startup.
+
+On a saved reader launch the app now presents the original text, marked
+as such, with a working Songs button. The existing worker first recognises
+the selected source and renders the saved pitch and spelling. The same
+worker then checks the songbook. The 32 KiB boundary only determines how
+the checks are grouped. Paging, reading and manual scrolling are available
+during these checks. Transpose, editing, saving and other controls appear
+after validation. A final byte comparison guards against a changed or
+missing file. A different song chosen during startup gets a read-only
+preview, followed by a checked open when the library is ready. The app
+loads custom fingerings on the first diagram for each instrument.
+
+The checked core still runs on all the data. DEX loading, the initial
+private file read, Lua framing and View construction remain synchronous.
+An installation with no saved file retains the original initial save.
+The time to full controls can include both chart work and library checks.
+
+The host test in `contingency/opening-test.lua` holds worker replies and
+interleaves navigation, file changes, pause, import and failed checks.
+The 1,462-byte and 79,222-byte fixtures both showed the checked chart
+after two worker replies. The latter previously required six. These are
+operation counts from the Lua adapter and checked Idriç host program.
+The worker and Views were simulated. Android startup timing is unmeasured.
+
+For a restored song, the installed test now requires a source preview,
+one checked update with spans, and a final control update that reuses
+the chart. It checks the worker thread IDs, successful handoff to the
+main thread, unchanged bytes and restored scroll. The historical startup
+contracts below describe earlier revisions.
+
 The earlier performance candidate removed redundant startup DEX writes and
 repeated library field scanning, and records Android main-thread timing. The
 December 5 startup proposal also combines checked chart rendering and span

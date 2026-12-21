@@ -185,10 +185,24 @@ package_name = "org.isomorphisms.chordreader.dev"
 activity_name : Text
 activity_name = package_name ++ "/org.isomorphisms.NativeViewActivity"
 
+||| The restored song has a Songs button before its reader controls are ready.
+||| Library, setlist and settings screens expose the navigation row instead.
+startup_controls : Text → Bool
+startup_controls xml =
+  isInfixOf ("package=\"" ++ package_name ++ "\"") xml &&
+  (saved_screen "up" xml || isJust (button_position "setlists" xml))
+
+wait_for_start : Target → Nat → IO ()
+wait_for_start target Z = fail_check "Startup did not reach the reader or songbook controls"
+wait_for_start target (S remaining) = do
+  xml ← ui target
+  if startup_controls xml then pure ()
+    else do sleep 1; wait_for_start target remaining
+
 start_application : Target → IO ()
 start_application target = do
   ignore (remote target ["am", "start", "-n", activity_name])
-  wait_for_application target 5
+  wait_for_start target 10
 
 stored : Target → IO ReaderState
 stored target = do
@@ -471,12 +485,15 @@ healthy_log log = not (any (\marker ⇒ isInfixOf marker log) ["success=0", "LUA
 
 ||| Every chart in this timing trial contains chords. The raw source shown
 ||| while recognition runs and the error display both lack checked spans.
+has_spans : Text → Bool
+has_spans line =
+  any (\field ⇒ isPrefixOf "spans=" field &&
+    maybe False (> 0) (parsePositive {a=Number} (pack (drop 6 (unpack field))))) (words line)
+
 checked_refresh : Text → Bool
 checked_refresh line =
   isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
-  elem "tree_reused=1" (words line) && elem "chart_reused=0" (words line) &&
-  any (\field ⇒ isPrefixOf "spans=" field &&
-    maybe False (> 0) (parsePositive {a=Number} (pack (drop 6 (unpack field))))) (words line)
+  elem "tree_reused=1" (words line) && elem "chart_reused=0" (words line) && has_spans line
 
 initial_view : Text → Bool
 initial_view line = isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
@@ -540,23 +557,48 @@ checked_steps target arguments before (direction :: rest) = do
     ("Missing or interrupted checked chart update after " ++ direction) 10
   checked_steps target arguments current rest
 
-||| The input is scoped to the newly started application process. Count
-||| construction of one tree and its checked update separately from frames.
-single_startup_view : Text → Bool
-single_startup_view log =
+||| logcat -v threadtime prints date, time, PID, TID, priority and tag.
+||| The Android main thread has TID equal to its process ID. Recognition
+||| can finish after the preview but before the startup callback returns.
+startup_thread : Text → Bool → Text → Bool
+startup_thread pid on_main line = case words line of
+  _ :: _ :: process :: thread :: "I" :: "ChordReader:" :: _ ⇒
+    process ≟ pid && maybe False (> 0) (parsePositive {a=Number} thread) &&
+    ((thread ≟ pid) ≟ on_main)
+  _ ⇒ False
+
+ready_reader : Text → Bool
+ready_reader line = isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+  elem "tree_reused=1" (words line) && elem "chart_reused=1" (words line) &&
+  elem "actions=9" (words line) && has_spans line
+
+||| The small fixture needs one whole-library check. Observe the preview,
+||| checked chart and enabled controls separately from physical frames.
+single_startup_view : Text → Text → Bool
+single_startup_view pid log =
   log_count "IDRIC_REQUEST code=j " log ≟ 1 &&
   log_count "IDRIC_REQUEST code=v " log ≟ 1 &&
-  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 2 &&
+  log_count "IDRIC_APPLICATION_EXECUTED command=v" log ≟ 1 &&
+  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 3 &&
   log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
   log_count "EVENT_LATENCY event=" log ≟ 1 &&
   log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
   log_count "IDRIC_REQUEST code=c " log ≟ 1 &&
+  log_count "PRIVATE_WRITE file=library.txt " log ≟ 0 &&
   healthy_log log &&
-  in_order [initial_view, isInfixOf "APPLICATION_STARTUP total_ms=", successful "IDRIC_REQUEST code=v ",
-            successful "EVENT_LATENCY event=resume "] (lines log) &&
-  in_order [successful "IDRIC_REQUEST code=c ", successful "IDRIC_REQUEST code=j ",
-            checked_refresh] (lines log) &&
-  in_order [isInfixOf "APPLICATION_STARTUP total_ms=", successful "IDRIC_REQUEST code=j "] (lines log)
+  in_order [\line ⇒ initial_view line && elem "actions=1" (words line),
+            isInfixOf "APPLICATION_STARTUP total_ms=", successful "EVENT_LATENCY event=resume ",
+            \line ⇒ checked_refresh line && elem "actions=1" (words line),
+            worker "v", polled, ready_reader] (lines log) &&
+  in_order [initial_view, worker "c", worker "j", checked_refresh] (lines log) &&
+  in_order [isInfixOf "APPLICATION_STARTUP total_ms=", worker "j"] (lines log)
+  where
+    worker : Text → Text → Bool
+    worker code line = successful ("IDRIC_REQUEST code=" ++ code ++ " ") line &&
+      startup_thread pid False line
+    polled : Text → Bool
+    polled line = isInfixOf "IDRIC_APPLICATION_EXECUTED command=v" line &&
+      startup_thread pid True line
 
 -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
 -- ClipData for URI grants. Reuse the exact URI authorized by the genuine
@@ -610,14 +652,22 @@ self_test = do
     (not (panel_matches (keys ++ stale) ["capo-up"] ["edit"]))
   require "An inaccessible reader panel action is rejected"
     (not (panel_matches keys ["capo-up", "written-key"] ["edit"]))
-  let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
-      recognition = "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
-      validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
-      preview = "VIEW_PRESENT elapsed_ms=1 spans=0 tree_reused=0 chart_reused=0\n"
-      view = "VIEW_PRESENT elapsed_ms=1 spans=5 tree_reused=1 chart_reused=0\n"
+  let opening = "<node package=\"org.isomorphisms.chordreader.dev\" content-desc=\"library\" bounds=\"[1,1][80,49]\"/>"
+  require "Songs alone does not establish reader readiness"
+    (not (startup_controls opening) && startup_controls (opening ++ reader) &&
+     startup_controls (opening ++ "<node content-desc=\"setlists\" bounds=\"[1,1][80,49]\"/>"))
+  let background = "12-11 18:49:05.204  6013  6048 I ChordReader: "
+      foreground = "12-11 18:49:05.205  6013  6013 I ChordReader: "
+      chart = background ++ "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      recognition = background ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
+      check = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
+      validation = background ++ check
+      poll = foreground ++ "IDRIC_APPLICATION_EXECUTED command=v\n"
+      preview = "VIEW_PRESENT elapsed_ms=1 actions=1 spans=0 tree_reused=0 chart_reused=0\n"
+      view = "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=1 chart_reused=0\n"
+      ready = "VIEW_PRESENT elapsed_ms=1 actions=9 spans=5 tree_reused=1 chart_reused=1\n"
       startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
-      good = preview ++ startup ++ validation ++ resumed ++ recognition ++ chart ++ view
   let saved = "EVENT_LATENCY event=save elapsed_ms=1345 success=1\n"
       transition = "IDRIC_REQUEST code=u elapsed_ms=10 success=1\n"
       write = "PRIVATE_WRITE file=library.txt bytes=123 elapsed_ms=1 success=1\n"
@@ -652,24 +702,40 @@ self_test = do
      not (completed_step "up" "" (step ++ tap)) &&
      not (completed_step "up" "" (change ++ pending ++ chart ++ view ++ tap)) &&
      not (completed_step "down" "" step))
-  require "One tree and one checked startup refresh are accepted" (single_startup_view good)
-  require "Duplicate startup presentation or a rebuilt tree is rejected"
-    (not (single_startup_view (good ++ view)) && not (single_startup_view (preview ++ good)) &&
-     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ chart ++
-       "VIEW_PRESENT elapsed_ms=1 spans=5 tree_reused=0 chart_reused=0\n")))
+  let accept_start = single_startup_view "6013"
+      shown = preview ++ startup ++ resumed
+      render = recognition ++ chart ++ view
+      validated = validation ++ poll ++ ready
+      good = shown ++ render ++ validated
+  require "Startup admits the library after the checked song and reuses its tree and chart"
+    (accept_start good &&
+     accept_start (preview ++ recognition ++ startup ++ resumed ++ chart ++ view ++ validated) &&
+     not (accept_start (recognition ++ shown ++ chart ++ view ++ validated)))
+  require "Duplicate presentation, a rebuilt tree and a second chart replacement are rejected"
+    (not (accept_start (good ++ view)) && not (accept_start (preview ++ good)) &&
+     not (accept_start (shown ++ recognition ++ chart ++
+       "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=0 chart_reused=0\n" ++ validated)) &&
+     not (accept_start (shown ++ render ++ validation ++ poll ++
+       "VIEW_PRESENT elapsed_ms=1 actions=9 spans=5 tree_reused=1 chart_reused=0\n")))
   require "Incomplete or reordered checked work fails even with a visible source chart"
-    (not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ chart)) &&
-     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ view ++ chart)) &&
-     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ chart ++ recognition ++ view)) &&
-     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ chart ++
-       "VIEW_PRESENT elapsed_ms=1 spans=0 tree_reused=1 chart_reused=0\n")))
-  require "Skipped startup admission is rejected"
-    (not (single_startup_view (preview ++ startup ++ resumed ++ recognition ++ chart ++ view)))
-  require "Skipped source recognition is rejected"
-    (not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ chart ++ view)))
-  require "Repeated recognition is rejected"
-    (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
-  require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
+    (not (accept_start (shown ++ recognition ++ chart ++ validated)) &&
+     not (accept_start (shown ++ recognition ++ view ++ chart ++ validated)) &&
+     not (accept_start (shown ++ chart ++ recognition ++ view ++ validated)) &&
+     not (accept_start (shown ++ recognition ++ chart ++
+       "VIEW_PRESENT elapsed_ms=1 actions=1 spans=0 tree_reused=1 chart_reused=0\n" ++ validated)))
+  require "Admission must run on a worker and reach the main thread before enabling controls"
+    (not (accept_start (shown ++ render ++ foreground ++ check ++ poll ++ ready)) &&
+     not (accept_start (shown ++ render ++ check ++ poll ++ ready)) &&
+     not (accept_start (shown ++ render ++ validation ++ ready ++ poll)) &&
+     not (accept_start (shown ++ render ++ validation ++ ready)) &&
+     not (accept_start (shown ++ render ++ poll ++ ready)) &&
+     not (accept_start (shown ++ validation ++ render ++ poll ++ ready)) &&
+     not (accept_start (shown ++ render ++ validation ++ poll ++
+       "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=1 chart_reused=1\n")))
+  require "Missing recognition, duplicated requests, failures and writes on identical startup are rejected"
+    (not (accept_start (shown ++ chart ++ view ++ validated)) &&
+     not (accept_start (good ++ recognition)) && not (accept_start (good ++ validation)) &&
+     not (accept_start (good ++ "success=0\n")) && not (accept_start (good ++ write)))
   let export_uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2FAcceptance%20fixture.pl"
       opened_uri = "content://com.android.providers.downloads.documents/document/msf%3A42"
       grant = \uri, target, mode ⇒ "    UriPermission{abc " ++ uri ++ " [user 0]}\n" ++
@@ -938,6 +1004,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
      stopped.settings.scroll_speed + 4 ≟ paused.settings.scroll_speed)
   click target "faster"
   ignore (remote target ["am", "force-stop", package_name])
+  before_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
   start_application target
   reopened ← stored target
   require "Process restart keeps source and interval" (reopened.transpose_semitones ≟ -1 &&
@@ -947,17 +1014,20 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
         elem ("desired=" ++ show paused.scroll_position) (words entry) &&
         elem ("actual=" ++ show paused.scroll_position) (words entry)
-  restored_log ← wait_for_log target ["logcat", "-b", "main", "-d", "--pid", trim restored_pid, "-s", "ChordReader:I"]
-    (\log ⇒ in_order [checked_refresh, viewport] (lines log))
-    "The restored reader did not apply the saved position after its checked update" 10
+  restored_log ← wait_for_log target ["logcat", "-b", "main", "-d", "-v", "threadtime",
+      "--pid", trim restored_pid, "-s", "ChordReader:I"]
+    (\log ⇒ in_order [checked_refresh, ready_reader, viewport] (lines log))
+    "The restored reader did not apply the saved position after enabling its controls" 10
   retain "android-restored.log" restored_log
   putStrLn restored_log
   require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
     (isInfixOf "DEX_LOAD cache=hit" restored_log)
-  require "Process restart builds one tree and applies one checked chart while admitting saved state"
-    (single_startup_view restored_log)
+  require "Process restart checks the song before validating the songbook on a worker"
+    (single_startup_view (trim restored_pid) restored_log)
+  after_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  require "Restoring an unchanged songbook preserves its exact bytes" (after_restore ≟ before_restore)
   require "Restart restores the actual Android viewport after layout"
-    (in_order [checked_refresh, viewport] (lines restored_log))
+    (in_order [checked_refresh, ready_reader, viewport] (lines restored_log))
   ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
   sleep 1
   backgrounded ← stored target
