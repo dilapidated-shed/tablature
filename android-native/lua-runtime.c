@@ -19,7 +19,12 @@ static uint64_t monotonic_millis(void) {
     return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
 }
 
-typedef struct { Platform *platform; lua_State *lua; int application; } Reader;
+typedef struct {
+    Platform *platform;
+    lua_State *lua;
+    int application;
+    CheckedRequest *pending;
+} Reader;
 static Reader *reader(lua_State *lua) { return lua_touserdata(lua, lua_upvalueindex(1)); }
 static const char *text_field(lua_State *lua, int table, const char *name, const char *fallback) {
     lua_getfield(lua, table, name);
@@ -43,6 +48,7 @@ static int present(lua_State *lua) {
     lua_getfield(lua, 1, "editable"); screen.editable = lua_toboolean(lua, -1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "keep_screen_on"); screen.keep_screen_on = lua_toboolean(lua, -1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "size"); screen.text_size = (int)luaL_optinteger(lua, -1, 20); lua_pop(lua, 1);
+    lua_getfield(lua, 1, "chart_revision"); screen.chart_revision = luaL_optinteger(lua, -1, 0); lua_pop(lua, 1);
     lua_getfield(lua, 1, "actions");
     screen.action_count = lua_rawlen(lua, -1);
     lua_getfield(lua, 1, "fixed_actions");
@@ -62,26 +68,29 @@ static int present(lua_State *lua) {
     }
     screen.actions = actions;
     lua_pop(lua, 1);
+    lua_getfield(lua, 1, "frets");
+    screen.string_count = lua_istable(lua, -1) ? lua_rawlen(lua, -1) : 0;
+    int *frets = screen.string_count ? calloc(screen.string_count, sizeof *frets) : NULL;
+    if (screen.string_count && !frets) { free(actions); return luaL_error(lua, "Out of memory for diagram"); }
+    for (size_t index = 0; index < screen.string_count; ++index) {
+        lua_rawgeti(lua, -1, (lua_Integer)index + 1); frets[index] = (int)luaL_checkinteger(lua, -1); lua_pop(lua, 1);
+    }
+    screen.frets = frets; lua_pop(lua, 1);
+    lua_getfield(lua, 1, "base_fret"); screen.base_fret = (int)luaL_optinteger(lua, -1, 1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "spans");
     screen.span_count = lua_istable(lua, -1) ? lua_rawlen(lua, -1) : 0;
-    UiSpan *spans = calloc(screen.span_count ? screen.span_count : 1, sizeof *spans);
-    if (!spans) { free(actions); return luaL_error(lua, "Out of memory for chord spans"); }
-    for (size_t index = 0; index < screen.span_count; ++index) {
+    /* A live TextView already owns the complete styled text for this revision.
+     * Do not walk the chart's Lua span tables again for menu or speed taps. */
+    size_t transfer = platform_has_chart(instance->platform, &screen) ? 0 : screen.span_count;
+    UiSpan *spans = transfer ? calloc(transfer, sizeof *spans) : NULL;
+    if (transfer && !spans) { free(actions); free(frets); return luaL_error(lua, "Out of memory for chord spans"); }
+    for (size_t index = 0; index < transfer; ++index) {
         lua_rawgeti(lua, -1, (lua_Integer)index + 1);
         lua_rawgeti(lua, -1, 1); spans[index].beginning = (int)luaL_checkinteger(lua, -1); lua_pop(lua, 1);
         lua_rawgeti(lua, -1, 2); spans[index].ending = (int)luaL_checkinteger(lua, -1); lua_pop(lua, 1);
         lua_pop(lua, 1);
     }
     screen.spans = spans; lua_pop(lua, 1);
-    lua_getfield(lua, 1, "frets");
-    screen.string_count = lua_istable(lua, -1) ? lua_rawlen(lua, -1) : 0;
-    int *frets = screen.string_count ? calloc(screen.string_count, sizeof *frets) : NULL;
-    if (screen.string_count && !frets) { free(actions); free(spans); return luaL_error(lua, "Out of memory for diagram"); }
-    for (size_t index = 0; index < screen.string_count; ++index) {
-        lua_rawgeti(lua, -1, (lua_Integer)index + 1); frets[index] = (int)luaL_checkinteger(lua, -1); lua_pop(lua, 1);
-    }
-    screen.frets = frets; lua_pop(lua, 1);
-    lua_getfield(lua, 1, "base_fret"); screen.base_fret = (int)luaL_optinteger(lua, -1, 1); lua_pop(lua, 1);
     platform_present(instance->platform, &screen);
     free(actions); free(spans); free(frets);
     return 0;
@@ -98,6 +107,23 @@ static int write_private(lua_State *lua) {
     const char *name = luaL_checkstring(lua, 1), *text = luaL_checklstring(lua, 2, &size);
     lua_pushboolean(lua, platform_write(reader(lua)->platform, name, text, size)); return 1;
 }
+static int stage_library(lua_State *lua) {
+    size_t size = 0;
+    const char *bytes = luaL_checklstring(lua, 1, &size);
+    lua_pushboolean(lua, platform_stage_library(reader(lua)->platform, bytes, size));
+    return 1;
+}
+static int poll_library(lua_State *lua) {
+    int status = platform_poll_library(reader(lua)->platform);
+    if (status < 0) lua_pushnil(lua);
+    else lua_pushboolean(lua, status);
+    return 1;
+}
+static int finish_library(lua_State *lua) {
+    luaL_checktype(lua, 1, LUA_TBOOLEAN);
+    lua_pushboolean(lua, platform_finish_library(reader(lua)->platform, lua_toboolean(lua, 1)));
+    return 1;
+}
 static int read_asset(lua_State *lua) {
     size_t size = 0;
     char *text = platform_asset(reader(lua)->platform, luaL_checkstring(lua, 1), &size);
@@ -113,6 +139,12 @@ static int export_file(lua_State *lua) {
 }
 static int choose_file(lua_State *lua) { lua_pushboolean(lua, platform_choose_file(reader(lua)->platform)); return 1; }
 static int search_ib(lua_State *lua) { lua_pushboolean(lua, platform_search_ib(reader(lua)->platform, luaL_checkstring(lua, 1))); return 1; }
+static int pick_chart(lua_State *lua) {
+    size_t length;
+    const char *terms = luaL_checklstring(lua, 1, &length);
+    lua_pushboolean(lua, !memchr(terms, 0, length) && platform_pick_chart(reader(lua)->platform, terms));
+    return 1;
+}
 static int fetch(lua_State *lua) {
     lua_pushboolean(lua, platform_fetch(reader(lua)->platform, luaL_checkstring(lua, 1), luaL_checkstring(lua, 2)));
     return 1;
@@ -128,6 +160,27 @@ static int application_request(lua_State *lua) {
     char *result = platform_application_request(reader(lua)->platform, luaL_checkstring(lua, 1));
     if (!result) return luaL_error(lua, "Checked Idriç application request failed; no contingency retry");
     lua_pushstring(lua, result); free(result); return 1;
+}
+static int request_async(lua_State *lua) {
+    Reader *instance = reader(lua);
+    size_t size;
+    const char *source = luaL_checklstring(lua, 1, &size);
+    if (instance->pending || !size || memchr(source, 0, size)) {
+        lua_pushboolean(lua, 0);
+        return 1;
+    }
+    instance->pending = platform_request_async(instance->platform, source);
+    lua_pushboolean(lua, instance->pending != NULL);
+    return 1;
+}
+static int poll_request(lua_State *lua) {
+    Reader *instance = reader(lua);
+    const char *reply = platform_poll_request(instance->platform, instance->pending);
+    if (!reply) { lua_pushnil(lua); return 1; }
+    lua_pushstring(lua, reply);
+    platform_discard_request(instance->platform, instance->pending);
+    instance->pending = NULL;
+    return 1;
 }
 static int asset_searcher(lua_State *lua) {
     const char *name = luaL_checkstring(lua, 1);
@@ -186,12 +239,18 @@ void *reader_start(Platform *platform) {
     lua_getfield(lua, -1, "new"); lua_newtable(lua);
     bind(lua, instance, "present", present); bind(lua, instance, "read", read_private);
     bind(lua, instance, "write", write_private); bind(lua, instance, "asset", read_asset);
+    bind(lua, instance, "stage_library", stage_library);
+    bind(lua, instance, "poll_library", poll_library);
+    bind(lua, instance, "finish_library", finish_library);
     bind(lua, instance, "scroll", scroll_to); bind(lua, instance, "scroll_position", scroll_position);
     bind(lua, instance, "share", share); bind(lua, instance, "search_ib", search_ib); bind(lua, instance, "fetch", fetch);
+    bind(lua, instance, "pick_chart", pick_chart);
     bind(lua, instance, "export", export_file); bind(lua, instance, "choose_file", choose_file);
     bind(lua, instance, "pitch_up", pitch_up); bind(lua, instance, "pitch_down", pitch_down);
     bind(lua, instance, "accidental_symbol", accidental_symbol);
     bind(lua, instance, "application_request", application_request);
+    bind(lua, instance, "request_async", request_async);
+    bind(lua, instance, "poll_request", poll_request);
     if (lua_pcall(lua, 1, 1, 0) != LUA_OK) { failed(instance, "start application"); return instance; }
     instance->application = luaL_ref(lua, LUA_REGISTRYINDEX);
     lua_settop(lua, 0);
@@ -207,17 +266,44 @@ static int application_function(Reader *instance, const char *name) {
     lua_rawgeti(instance->lua, LUA_REGISTRYINDEX, instance->application);
     lua_getfield(instance->lua, -1, name); lua_remove(instance->lua, -2); return 1;
 }
-void reader_event(void *opaque, const char *identifier, const char *title, const char *body) {
-    uint64_t event_began = monotonic_millis();
-    Reader *instance = opaque;
-    if (!application_function(instance, "event")) return;
-    lua_pushstring(instance->lua, identifier); lua_pushstring(instance->lua, title); lua_pushstring(instance->lua, body);
+static void dispatch_event(Reader *instance, const char *identifier, uint64_t event_began) {
     int status = lua_pcall(instance->lua, 3, 0, 0);
     if (status != LUA_OK) failed(instance, identifier);
     else __android_log_print(ANDROID_LOG_INFO, "ChordReader", "APPLICATION_EVENT %s", identifier);
     __android_log_print(ANDROID_LOG_INFO, "ChordReader",
         "EVENT_LATENCY event=%s elapsed_ms=%llu success=%d", identifier,
         (unsigned long long)(monotonic_millis() - event_began), status == LUA_OK);
+}
+void reader_event(void *opaque, const char *identifier, const char *title, const char *body) {
+    uint64_t event_began = monotonic_millis();
+    Reader *instance = opaque;
+    if (!application_function(instance, "event")) return;
+    lua_pushstring(instance->lua, identifier); lua_pushstring(instance->lua, title); lua_pushstring(instance->lua, body);
+    dispatch_event(instance, identifier, event_began);
+}
+void reader_documents(void *opaque, const PickedDocument *documents, size_t count) {
+    uint64_t event_began = monotonic_millis();
+    Reader *instance = opaque;
+    if (!application_function(instance, "event")) return;
+    lua_State *lua = instance->lua;
+    lua_pushliteral(lua, "incoming-batch");
+    lua_pushliteral(lua, "");
+    lua_createtable(lua, (int)count, 0);
+    for (size_t i = 0; i < count; ++i) {
+        const PickedDocument *item = &documents[i];
+        lua_createtable(lua, 0, 2);
+        lua_pushstring(lua, item->title && *item->title ? item->title : "Imported song");
+        lua_setfield(lua, -2, "title");
+        if (item->body) {
+            lua_pushstring(lua, item->body);
+            lua_setfield(lua, -2, "body");
+        } else {
+            lua_pushstring(lua, item->error ? item->error : "File could not be read as text");
+            lua_setfield(lua, -2, "error");
+        }
+        lua_rawseti(lua, -2, (lua_Integer)i + 1);
+    }
+    dispatch_event(instance, "incoming-batch", event_began);
 }
 void reader_tick(void *opaque, unsigned elapsed) {
     Reader *instance = opaque;
@@ -228,5 +314,6 @@ void reader_tick(void *opaque, unsigned elapsed) {
 void reader_stop(void *opaque) {
     Reader *instance = opaque;
     if (application_function(instance, "stop") && lua_pcall(instance->lua, 0, 0, 0) != LUA_OK) failed(instance, "save on stop");
+    platform_discard_request(instance->platform, instance->pending);
     lua_close(instance->lua); free(instance);
 }

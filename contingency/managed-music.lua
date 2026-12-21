@@ -2,8 +2,8 @@
 local music={}
 local request
 local function field(text) return assert(utf8.len(text))..":"..text end
-local function call(command)
-  local response=assert(request(command),"Checked Idriç application call failed")
+local function call(command,submit)
+  local response=assert((submit or request)(command),"Checked Idriç application call failed")
   local status=response:sub(1,1)
   assert(status == "0" or status == "1","Invalid checked application reply")
   if status == "0" then return nil,response:sub(2) end
@@ -63,11 +63,11 @@ local function chart_spans(source,rows)
   end
   return found
 end
-function music.recognise(source)
-  return chart_spans(source,assert(call("c"..source)))
+function music.recognise(source,submit)
+  return chart_spans(source,assert(call("c"..source,submit)))
 end
-function music.reader_view(encoded)
-  local payload=assert(call("j"..encoded))
+function music.reader_view(encoded,submit)
+  local payload=assert(call("j"..encoded,submit))
   local colon=assert(payload:find(":",1,true),"Missing checked chart length")
   local count_text=assert(payload:sub(1,colon-1):match("^%d+$"),"Invalid checked chart length")
   local count=tonumber(count_text)
@@ -78,10 +78,10 @@ function music.reader_view(encoded)
   -- Finish framing and coordinate validation before publishing any cache entry.
   return {text=text,spans=chart_spans(text,payload:sub(after))}
 end
-function music.prepare_chart(source)
+function music.prepare_chart(source,submit)
   local spellings,slots,occurrences={},{},{}
   local previous=0
-  for _,located in ipairs(music.recognise(source)) do
+  for _,located in ipairs(music.recognise(source,submit)) do
     local spelling=located.original
     assert(not spelling:find("[\r\n]"),"Checked source chord crosses a line")
     local slot=slots[spelling]
@@ -105,8 +105,8 @@ local function append_width(origin,first,last)
     byte=origin.byte+(last.byte-first.byte),units=origin.units+(last.units-first.units)}
 end
 
-function music.render_prepared(layout,make_request)
-  local checked=music.reader_view(make_request(layout.compact_source))
+function music.render_prepared(layout,make_request,submit)
+  local checked=music.reader_view(make_request(layout.compact_source),submit)
   assert(#checked.spans == layout.count,"Wrong checked chord batch size")
   local spellings={}
   for slot,token in ipairs(checked.spans) do

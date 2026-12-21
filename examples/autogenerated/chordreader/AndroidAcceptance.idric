@@ -112,6 +112,25 @@ click_matching target field description = do
 click : Target → Text → IO ()
 click target = click_matching target "content-desc"
 
+||| A successful tap can return while the editor is still saving. Require
+||| the destination control before probing disk or starting another action.
+saved_screen : Text → Text → Bool
+saved_screen expected xml =
+  isJust (button_position expected xml) && isNothing (button_position "save" xml) &&
+  not (isInfixOf "text=\"Changes…\"" xml || isInfixOf "Could not render chords." xml)
+
+wait_for_save : Target → Text → Nat → IO ()
+wait_for_save target expected Z = fail_check ("Save did not reach the expected control " ++ expected)
+wait_for_save target expected (S remaining) = do
+  xml ← ui target
+  if saved_screen expected xml then pure ()
+    else do sleep 1; wait_for_save target expected remaining
+
+save_and_wait : Target → Text → IO ()
+save_and_wait target expected = do
+  click target "save"
+  wait_for_save target expected 10
+
 exercise_scroll : Target → IO ()
 exercise_scroll target = do
   xml ← ui target
@@ -139,7 +158,7 @@ enter_written_keys target = do
       ignore (remote target ["input", "text", "A%sminor"])
       ignore (remote target ["input", "keyevent", "KEYCODE_TAB"])
       ignore (remote target ["input", "text", "B%sminor"])
-  click target "save"
+  save_and_wait target "up"
 
 finish_document_selection : Target → IO ()
 finish_document_selection target = do
@@ -188,7 +207,7 @@ import_text target name source = do
     "-n", activity_name, "--es", "android.intent.extra.TITLE", name,
     "--es", "android.intent.extra.TEXT", source])
   sleep 2
-  click target "save"
+  save_and_wait target (if isSuffixOf ".pl" name then "new-setlist" else "up")
 
 find_song : Text → ReaderState → Maybe Song
 find_song title library = find (\song ⇒ song.document.title ≟ title) library.songs
@@ -293,7 +312,7 @@ exercise_key_spelling_view target nonce = do
     Just (x, y) ⇒ do
       ignore (remote target ["input", "tap", show x, show y])
       ignore (remote target ["input", "text", "D%smajor"])
-  click target "save"
+  save_and_wait target "up"
   preferred ← ui target
   require "Real D-major spelling option displays F sharp for G-flat roots"
     (isInfixOf "F♯m7" preferred && isInfixOf "F♯7" preferred &&
@@ -327,7 +346,7 @@ exercise_legacy_setlist_edit target original = do
       ignore (remote target ["input", "tap", show x, show y])
       ignore (remote target ["input", "keyevent", "KEYCODE_MOVE_END"])
       ignore (remote target ["input", "text", "%sEdited"])
-  click target "save"
+  save_and_wait target "new-setlist"
   edited ← stored target
   require "Editing one identically named legacy setlist preserves both occurrences and their order"
     (case (original.setlists, edited.setlists) of
@@ -354,7 +373,7 @@ exercise_edit_and_share target upgraded = do
       ignore (remote target ["input", "tap", show x, show y])
       ignore (remote target ["input", "keyevent", "KEYCODE_MOVE_END"])
       ignore (remote target ["input", "text", "%sEdited"])
-  click target "save"
+  save_and_wait target "up"
   edited ← stored target
   require "Real editor replaces the existing song and preserves Unicode chart bytes"
     (maybe False (\song ⇒ song.identifier ≟ retained.identifier &&
@@ -438,31 +457,106 @@ exercise_removal target nonce first_title original = do
 log_count : Text → Text → Number
 log_count marker log = length (filter (isInfixOf marker) (lines log))
 
+in_order : List (Text → Bool) → List Text → Bool
+in_order [] _ = True
+in_order _ [] = False
+in_order tests@(matches :: rest) (line :: later) =
+  in_order (if matches line then rest else tests) later
+
+successful : Text → Text → Bool
+successful marker line = isInfixOf marker line && elem "success=1" (words line)
+
+healthy_log : Text → Bool
+healthy_log log = not (any (\marker ⇒ isInfixOf marker log) ["success=0", "LUA_FAIL", "PLATFORM_FAIL"])
+
+||| Every chart in this timing trial contains chords. The raw source shown
+||| while recognition runs and the error display both lack checked spans.
+checked_refresh : Text → Bool
+checked_refresh line =
+  isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+  elem "tree_reused=1" (words line) && elem "chart_reused=0" (words line) &&
+  any (\field ⇒ isPrefixOf "spans=" field &&
+    maybe False (> 0) (parsePositive {a=Number} (pack (drop 6 (unpack field))))) (words line)
+
+initial_view : Text → Bool
+initial_view line = isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+  elem "tree_reused=0" (words line) && elem "chart_reused=0" (words line) && elem "spans=0" (words line)
+
+||| The transition worker may return either side of the Save callback. Only
+||| the UI thread can accept it, write the library and open the new chart.
+||| Recognition can finish while the initial reader tree is being built.
 completed_save_since : Text → Text → Bool
 completed_save_since before current =
-  isPrefixOf before current &&
-  any (\line ⇒ isInfixOf "EVENT_LATENCY event=save " line && elem "success=1" (words line))
-      (lines (pack (drop (length (unpack before)) (unpack current))))
+  let fresh = pack (drop (length (unpack before)) (unpack current))
+      write_ok = successful "PRIVATE_WRITE file=library.txt "
+      rendered = successful "IDRIC_REQUEST code=j "
+      saved = successful "EVENT_LATENCY event=save "
+      entries = lines fresh
+  in isPrefixOf before current && healthy_log fresh &&
+     log_count "EVENT_LATENCY event=save " fresh ≟ 1 &&
+     log_count "IDRIC_REQUEST code=u " fresh ≟ 1 &&
+     in_order [successful "IDRIC_REQUEST code=u ", write_ok, rendered, checked_refresh] entries &&
+     in_order [initial_view, saved] entries &&
+     case dropWhile (\entry ⇒ not (saved entry)) entries of
+       [] ⇒ False
+       _ :: later ⇒ not (any (isInfixOf "EVENT_LATENCY event=") later) &&
+         length (filter (isInfixOf "PRIVATE_WRITE file=library.txt ") later) ≟ 1 &&
+         length (filter (isInfixOf "IDRIC_REQUEST code=c ") later) ≟ 1 &&
+         length (filter (isInfixOf "IDRIC_REQUEST code=j ") later) ≟ 1 &&
+         length (filter (isInfixOf "VIEW_PRESENT elapsed_ms=") later) ≟ 2 &&
+         in_order [write_ok, initial_view, rendered, checked_refresh] later &&
+         in_order [write_ok, successful "IDRIC_REQUEST code=c ", rendered] later
 
-wait_for_save_completion : Target → List Text → Text → Nat → IO Text
-wait_for_save_completion target arguments before Z = fail_check "Imported chart Save did not finish before the semitone trial"
-wait_for_save_completion target arguments before (S attempts) = do
+||| A worker can finish j before the tap callback returns. Its result can
+||| only be applied by a later main-thread tick, to the retained reader tree.
+completed_step : Text → Text → Text → Bool
+completed_step direction before current =
+  let fresh = pack (drop (length (unpack before)) (unpack current))
+      entries = lines fresh
+  in isPrefixOf before current && healthy_log fresh &&
+     log_count "EVENT_LATENCY event=" fresh ≟ 1 &&
+     log_count "VIEW_PRESENT elapsed_ms=" fresh ≟ 2 &&
+     log_count "IDRIC_REQUEST code=j " fresh ≟ 1 &&
+     in_order [successful "IDRIC_REQUEST code=u ", successful "IDRIC_REQUEST code=j ",
+               checked_refresh] entries &&
+     in_order [\line ⇒ isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+                  elem "tree_reused=1" (words line) && elem "chart_reused=1" (words line),
+               successful ("EVENT_LATENCY event=" ++ direction ++ " "), checked_refresh] entries
+
+wait_for_log : Target → List Text → (Text → Bool) → Text → Nat → IO Text
+wait_for_log target arguments ready problem Z = fail_check problem
+wait_for_log target arguments ready problem (S attempts) = do
   current ← remote target arguments
-  if completed_save_since before current then pure current
-    else do sleep 1; wait_for_save_completion target arguments before attempts
+  if ready current then pure current
+    else do sleep 1; wait_for_log target arguments ready problem attempts
 
-||| The input is already scoped to the newly started application process.
-||| These are synchronous work counts, not first-frame timing assertions.
+||| Serialize this benchmark only. Its event durations measure synchronous
+||| callback time. The separate completion check covers the later View update.
+checked_steps : Target → List Text → Text → List Text → IO Text
+checked_steps target arguments before [] = pure before
+checked_steps target arguments before (direction :: rest) = do
+  click target direction
+  current ← wait_for_log target arguments (completed_step direction before)
+    ("Missing or interrupted checked chart update after " ++ direction) 10
+  checked_steps target arguments current rest
+
+||| The input is scoped to the newly started application process. Count
+||| construction of one tree and its checked update separately from frames.
 single_startup_view : Text → Bool
 single_startup_view log =
   log_count "IDRIC_REQUEST code=j " log ≟ 1 &&
   log_count "IDRIC_REQUEST code=v " log ≟ 1 &&
-  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 1 &&
+  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 2 &&
   log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
-  log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
+  log_count "EVENT_LATENCY event=" log ≟ 1 &&
   log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
   log_count "IDRIC_REQUEST code=c " log ≟ 1 &&
-  not (isInfixOf "success=0" log)
+  healthy_log log &&
+  in_order [initial_view, isInfixOf "APPLICATION_STARTUP total_ms=", successful "IDRIC_REQUEST code=v ",
+            successful "EVENT_LATENCY event=resume "] (lines log) &&
+  in_order [successful "IDRIC_REQUEST code=c ", successful "IDRIC_REQUEST code=j ",
+            checked_refresh] (lines log) &&
+  in_order [isInfixOf "APPLICATION_STARTUP total_ms=", successful "IDRIC_REQUEST code=j "] (lines log)
 
 -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
 -- ClipData for URI grants. Reuse the exact URI authorized by the genuine
@@ -501,6 +595,14 @@ self_test = do
     "<node content-desc=\"other\" bounds=\"[0,0][40,40]\"/><node content-desc=\"save\" bounds=\"[10,20][70,60]\"/>" ≟ Just (40, 40))
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
+  let reader = "<node content-desc=\"up\" bounds=\"[1,1][80,49]\"/>"
+      lists = "<node content-desc=\"new-setlist\" bounds=\"[1,1][80,49]\"/>"
+  require "Wait for the correct saved destination and completed chart"
+    (saved_screen "up" reader && saved_screen "new-setlist" lists &&
+     not (saved_screen "up" lists) &&
+     not (saved_screen "up" "<node text=\"Saving song\"/>") &&
+     not (saved_screen "up" (reader ++ "<node text=\"Changes…\"/>")) &&
+     not (saved_screen "up" (reader ++ "<node content-desc=\"save\" bounds=\"[1,50][80,99]\"/>")))
   let keys = "<node content-desc=\"capo-up\" bounds=\"[1,1][80,49]\"/>"
       stale = "<node content-desc=\"edit\" bounds=\"[1,50][80,98]\"/>"
   require "A distinct reader panel is accepted" (panel_matches keys ["capo-up"] ["edit"])
@@ -511,22 +613,60 @@ self_test = do
   let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
       recognition = "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
       validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
-      view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
+      preview = "VIEW_PRESENT elapsed_ms=1 spans=0 tree_reused=0 chart_reused=0\n"
+      view = "VIEW_PRESENT elapsed_ms=1 spans=5 tree_reused=1 chart_reused=0\n"
       startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
-      good = recognition ++ chart ++ view ++ startup ++ validation ++ resumed
+      good = preview ++ startup ++ validation ++ resumed ++ recognition ++ chart ++ view
   let saved = "EVENT_LATENCY event=save elapsed_ms=1345 success=1\n"
-  require "A prior Save or a newly rendered chart cannot start the semitone trial"
-    (not (completed_save_since saved (saved ++ chart ++ view)))
-  require "Only the new successful Save completion starts the semitone trial"
-    (completed_save_since saved (saved ++ chart ++ view ++ saved) &&
-     not (completed_save_since saved (saved ++ "EVENT_LATENCY event=save elapsed_ms=1 success=0\n")))
-  require "One checked startup View is accepted" (single_startup_view good)
-  require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
+      transition = "IDRIC_REQUEST code=u elapsed_ms=10 success=1\n"
+      write = "PRIVATE_WRITE file=library.txt bytes=123 elapsed_ms=1 success=1\n"
+      starting = preview ++ saved ++ transition
+      loaded = preview ++ recognition ++ chart ++ view
+      complete = starting ++ write ++ loaded
+  require "Save waits for its checked transition, durable write and checked chart in either worker order"
+    (completed_save_since saved (saved ++ complete) &&
+     completed_save_since "" (preview ++ transition ++ saved ++ write ++ recognition ++ preview ++ chart ++ view))
+  require "Earlier or interrupted work cannot start the semitone trial"
+    (not (completed_save_since complete (complete ++ loaded)) &&
+     not (completed_save_since "" (starting ++ resumed ++ write ++ loaded)) &&
+     not (completed_save_since "" (preview ++ transition ++ write ++ saved ++ loaded)) &&
+     not (completed_save_since "" (starting ++ write ++ preview ++ recognition ++ chart)) &&
+     not (completed_save_since "" (preview ++ transition ++
+       "EVENT_LATENCY event=save elapsed_ms=1 success=0\n" ++ write ++ loaded)))
+  require "Missing or failed writes and unchecked or misordered saves are rejected"
+    (not (completed_save_since "" (starting ++ loaded)) &&
+     not (completed_save_since "" (starting ++ "PRIVATE_WRITE file=library.txt bytes=123 elapsed_ms=1 success=0\n" ++ loaded)) &&
+     not (completed_save_since "" (preview ++ saved ++ write ++ loaded)) &&
+     not (completed_save_since "" (preview ++ saved ++ write ++ transition ++ loaded)) &&
+     not (completed_save_since "" (starting ++ write ++ preview ++ chart ++ recognition ++ view)))
+  let change = "IDRIC_REQUEST code=u elapsed_ms=1 success=1\n"
+      pending = "VIEW_PRESENT elapsed_ms=1 spans=5 tree_reused=1 chart_reused=1\n"
+      tap = "EVENT_LATENCY event=up elapsed_ms=2 success=1\n"
+      step = change ++ pending ++ tap ++ chart ++ view
+  require "A worker may return before or after the callback finishes"
+    (completed_step "up" saved (saved ++ step) &&
+     completed_step "up" "" (change ++ chart ++ pending ++ tap ++ view))
+  require "A missing update, interrupted step or wrong direction fails"
+    (not (completed_step "up" "" (change ++ pending ++ tap ++ chart)) &&
+     not (completed_step "up" "" (step ++ tap)) &&
+     not (completed_step "up" "" (change ++ pending ++ chart ++ view ++ tap)) &&
+     not (completed_step "down" "" step))
+  require "One tree and one checked startup refresh are accepted" (single_startup_view good)
+  require "Duplicate startup presentation or a rebuilt tree is rejected"
+    (not (single_startup_view (good ++ view)) && not (single_startup_view (preview ++ good)) &&
+     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ chart ++
+       "VIEW_PRESENT elapsed_ms=1 spans=5 tree_reused=0 chart_reused=0\n")))
+  require "Incomplete or reordered checked work fails even with a visible source chart"
+    (not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ chart)) &&
+     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ view ++ chart)) &&
+     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ chart ++ recognition ++ view)) &&
+     not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ recognition ++ chart ++
+       "VIEW_PRESENT elapsed_ms=1 spans=0 tree_reused=1 chart_reused=0\n")))
   require "Skipped startup admission is rejected"
-    (not (single_startup_view (recognition ++ chart ++ view ++ startup ++ resumed)))
+    (not (single_startup_view (preview ++ startup ++ resumed ++ recognition ++ chart ++ view)))
   require "Skipped source recognition is rejected"
-    (not (single_startup_view (chart ++ view ++ startup ++ validation ++ resumed)))
+    (not (single_startup_view (preview ++ startup ++ validation ++ resumed ++ chart ++ view)))
   require "Repeated recognition is rejected"
     (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
   require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
@@ -714,22 +854,21 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
   before_import ← remote target timing_arguments
   import_text target (first_title ++ ".txt") fixture_source
+  -- Saving is asynchronous. Observe the actual write and rendered result
+  -- before reading storage or starting the first semitone timing window.
+  before_steps ← wait_for_log target timing_arguments (completed_save_since before_import)
+    "Imported chart Save and checked update did not finish before the semitone trial" 10
   library ← stored target
   first ← case find_song first_title library of
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
-  -- Save writes the library before its managed chart request and presentation finish.
-  before_steps ← wait_for_save_completion target timing_arguments before_import 10
-  ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
+  raised_log ← checked_steps target timing_arguments before_steps (replicate 12 "up")
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
     (isInfixOf "C♯7♭9 FΔ7 A/C♯ C A♭" octave_view)
-  ignore (traverse (\_ ⇒ click target "down") [1 .. 12])
-  click target "up"
-  click target "down"
+  timing_log ← checked_steps target timing_arguments raised_log (replicate 12 "down" ++ ["up", "down"])
   zero_view ← ui target
-  timing_log ← remote target timing_arguments
   retain "android-interaction-latency.log" timing_log
   require "The timing log still contains the start of the semitone trial"
     (isPrefixOf before_steps timing_log)
@@ -805,16 +944,20 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
     reopened.scroll_position ≟ paused.scroll_position &&
     maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title reopened))
   restored_pid ← remote target ["pidof", package_name]
-  restored_log ← remote target ["logcat", "-d", "--pid", trim restored_pid, "-s", "ChordReader:I"]
+  let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
+        elem ("desired=" ++ show paused.scroll_position) (words entry) &&
+        elem ("actual=" ++ show paused.scroll_position) (words entry)
+  restored_log ← wait_for_log target ["logcat", "-b", "main", "-d", "--pid", trim restored_pid, "-s", "ChordReader:I"]
+    (\log ⇒ in_order [checked_refresh, viewport] (lines log))
+    "The restored reader did not apply the saved position after its checked update" 10
   retain "android-restored.log" restored_log
   putStrLn restored_log
   require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
     (isInfixOf "DEX_LOAD cache=hit" restored_log)
-  require "Process restart renders one combined chart and one View while admitting saved state"
+  require "Process restart builds one tree and applies one checked chart while admitting saved state"
     (single_startup_view restored_log)
   require "Restart restores the actual Android viewport after layout"
-    (isInfixOf ("SCROLL_POSITION_APPLIED desired=" ++ show paused.scroll_position ++
-      " actual=" ++ show paused.scroll_position) restored_log)
+    (in_order [checked_refresh, viewport] (lines restored_log))
   ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
   sleep 1
   backgrounded ← stored target
@@ -900,7 +1043,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   wait_for_application target 5
   imported ← ui target
   require "Document display name selects legacy setlist importer" (isInfixOf "Setlist: one song title per line" imported)
-  click target "save"
+  save_and_wait target "new-setlist"
   from_document ← stored target
   require "Document result callback saves another complete setlist" (length from_document.setlists ≟ S (length final.setlists))
   Just second ← pure (find_song second_title from_document)
@@ -936,7 +1079,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   retain (shared_evidence ++ "-ui.xml") shared_view
   require "Shared file attachment selects the setlist importer"
     (isInfixOf "Setlist: one song title per line" shared_view)
-  click target "save"
+  save_and_wait target "new-setlist"
   from_shared ← stored target
   require "EXTRA_STREAM import preserves all repeated setlist entries"
     (length from_shared.setlists ≟ S (length from_document.setlists) &&

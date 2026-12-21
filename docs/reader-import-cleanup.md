@@ -55,7 +55,14 @@ uncertainty.
 ## Import paths
 
 - Paste chart text into Import / Search or share plain text from another app.
-- Choose one text chart or legacy `.pl` setlist in the Android document picker.
+- Use **Choose files** for text charts or legacy `.pl` setlists. Long-press
+  the first file in Android Files to begin a multiple selection. A single file
+  enters the editor. With several, check the list of songs and skipped files
+  before confirming. One selection may contain up to 256 files and 16 MiB.
+- Enter search terms in the title field and tap **Browse in IB**. Open a
+  result and tap **Use chart**. IB can return a selection, preformatted chart
+  blocks or visible page text. Check spacing and remove surrounding page text
+  before saving. The editor refuses to replace an existing nonempty draft.
 - Share one attachment through Android `EXTRA_STREAM`; the attachment takes
   precedence over an accompanying caption, and its filename selects `.pl` import.
 - Paste or share an HTTPS chart URL. The downloaded chart enters the editable
@@ -67,9 +74,25 @@ failure. An older download cannot overwrite a newer request, a cancelled import,
 or text edited while the download was running. Native completion snapshots the
 live editor before Lua checks the request ticket and original URL draft.
 
-Search web still uses the existing IB/ICU handoff. These import changes do not
-establish complete third-party search-result navigation. ZIP, multiple-file and
-whole-library import are separate capabilities and are not added here.
+**IB text search** still uses the existing IB handoff. The interactive option
+requires the matching IB update. A provider can demand verification or deny
+access. Neither option automatically saves text from the web.
+
+The batch preview distinguishes a repeated song from another song with the
+same title. Distinct charts get numbered names. Setlists resolve after charts,
+so an earlier setlist can reference a later file. Ambiguous or missing entries
+skip that setlist. Checked imports accumulate in a private candidate and
+publish in one file replacement. Cancel before publication keeps the old file.
+ZIP and whole-library restore are separate operations.
+
+Songs are displayed in pages of 24. Menu changes reuse the chart and native
+reader views. Android reads selected documents and stages saved bytes on
+workers. Chart preparation, edit checks, batch checks and large-library
+admission use checked requests on a background thread. Lua retains ownership
+of the current draft and applies only the latest pending render. A navigation
+write uses a private temporary file. If new taps arrive before publication,
+the latest session supersedes that write. Encoding, the final rename, a
+lifecycle flush and some other changes still run on the event thread.
 
 ## Persistence and acceptance
 

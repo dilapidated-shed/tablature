@@ -22,28 +22,55 @@
 #include <time.h>
 #include <unistd.h>
 
+/* This cache belongs to a single Activity. It contains only rendered widgets
+ * and their presentation properties, never song or navigation state. */
+typedef struct {
+    jobject button;
+    char *identifier, *label;
+    int new_row, selected;
+} RenderedAction;
+typedef struct {
+    jobject rows;
+    RenderedAction *items;
+    size_t count;
+    int ready;
+} ButtonGroup;
+typedef struct {
+    int64_t revision;
+    size_t body_bytes;
+    int text_size;
+    jobject root, heading, notice, panel, body;
+    char *heading_text, *notice_text;
+    ButtonGroup fixed, extra;
+} ReaderViews;
+
 struct Platform {
     ANativeActivity *activity;
     jobject title_entry, body_entry, scroll_view, listener;
+    ReaderViews views;
     jclass idric_class;
     jmethodID pitch_up, pitch_down, accidental_symbol, application_request;
     unsigned core_calls[4];
     unsigned char application_commands[256];
     int scroll_pending, requested_scroll, scroll_observed;
+    struct LibraryStage *library_stage;
     char *pending_export;
     size_t pending_export_size;
+    jobject picker_resolver, picker_uris;
     void *reader;
     int timer, mailbox[2];
     ALooper *looper;
     atomic_int references;
     pthread_mutex_t lifetime;
-    int alive;
+    atomic_int alive;
     struct Platform *next;
 };
 typedef struct {
     Platform *platform;
     JavaVM *vm;
     char *url, *ticket, *text, *problem;
+    PickedDocument *documents;
+    size_t document_count;
 } FetchRequest;
 static Platform *activities;
 
@@ -167,12 +194,14 @@ static void style_button(Platform *platform, jobject button, const UiScreen *scr
     int selected = !strcmp(id, screen->active);
     int primary = screen->separate_panel
         ? (!strcmp(id, "library") || !strcmp(id, "scroll") || !strcmp(id, "down") || !strcmp(id, "up"))
-        : (selected || !strcmp(id, "save") || !strcmp(id, "back-reader"));
+        : (selected || !strcmp(id, "save") || !strcmp(id, "back-reader") ||
+            !strcmp(id, "choose-file") || !strcmp(id, "pick-chart"));
     int destructive = !strncmp(id, "delete-", 7) || !strncmp(id, "confirm-delete-", 15);
     jint background = primary ? (jint)0xff215da2 : selected ? (jint)0xff415269 : (jint)0xff303236;
     jint foreground = destructive ? (jint)CHARCOAL_ERROR :
         (primary || selected) ? (jint)0xffffffff : (jint)0xffd0d2d5;
-    if (selected) (*env)->CallVoidMethod(env, button, method(env, button, "setSelected", "(Z)V"), JNI_TRUE);
+    (*env)->CallVoidMethod(env, button, method(env, button, "setSelected", "(Z)V"),
+        selected ? JNI_TRUE : JNI_FALSE);
     if (platform->activity->sdkVersion >= 21) {
         jclass colors = (*env)->FindClass(env, "android/content/res/ColorStateList");
         jobject tint = (*env)->CallStaticObjectMethod(env, colors,
@@ -212,10 +241,23 @@ static void keep(JNIEnv *env, jobject *slot, jobject value) {
     *slot = value ? (*env)->NewGlobalRef(env, value) : NULL;
 }
 
-static void add_equal_button(JNIEnv *env, jobject row, jobject button) {
+static void add_button(JNIEnv *env, jobject row, jobject button, const UiScreen *screen, size_t index) {
+    /* Give Songs 40% of the reader's top row and the pitch steps 30% each.
+     * The regular Android button height, scaled text and wrapping are retained. */
+    jfloat weight = 1.0f;
+    if (screen->separate_panel && index < screen->fixed_action_count) {
+        const char *id = screen->actions[index].identifier;
+        if (!strcmp(id, "library")) {
+            weight = 4.0f;
+            (*env)->CallVoidMethod(env, button, method(env, button, "setTextSize", "(F)V"), 16.0f);
+        } else if (!strcmp(id, "down") || !strcmp(id, "up")) {
+            weight = 3.0f;
+            (*env)->CallVoidMethod(env, button, method(env, button, "setTextSize", "(F)V"), 12.0f);
+        }
+    }
     jclass type = (*env)->FindClass(env, "android/widget/LinearLayout$LayoutParams");
     jobject parameters = (*env)->NewObject(env, type,
-        (*env)->GetMethodID(env, type, "<init>", "(IIF)V"), 0, -2, (jfloat)1);
+        (*env)->GetMethodID(env, type, "<init>", "(IIF)V"), 0, -2, weight);
     (*env)->CallVoidMethod(env, row,
         method(env, row, "addView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"), button, parameters);
     (*env)->DeleteLocalRef(env, parameters);
@@ -270,12 +312,178 @@ static jobject diagram_image(Platform *platform, const UiScreen *screen) {
     return image;
 }
 
+static void clear_buttons(JNIEnv *env, ButtonGroup *group) {
+    for (size_t i = 0; i < group->count; ++i) {
+        keep(env, &group->items[i].button, NULL);
+        free(group->items[i].identifier);
+        free(group->items[i].label);
+    }
+    free(group->items);
+    group->items = NULL;
+    group->count = 0;
+    group->ready = 0;
+}
+
+static void clear_reader_views(JNIEnv *env, ReaderViews *views) {
+    clear_buttons(env, &views->fixed);
+    clear_buttons(env, &views->extra);
+    keep(env, &views->fixed.rows, NULL);
+    keep(env, &views->extra.rows, NULL);
+    keep(env, &views->root, NULL);
+    keep(env, &views->heading, NULL);
+    keep(env, &views->notice, NULL);
+    keep(env, &views->panel, NULL);
+    keep(env, &views->body, NULL);
+    free(views->heading_text);
+    free(views->notice_text);
+    views->heading_text = views->notice_text = NULL;
+    views->revision = 0;
+}
+
+static int same_rows(const ButtonGroup *group, const UiAction *actions, size_t count) {
+    if (!group->ready || group->count != count) return 0;
+    for (size_t i = 0; i < count; ++i)
+        if (group->items[i].new_row != actions[i].new_row ||
+                strcmp(group->items[i].identifier, actions[i].identifier)) return 0;
+    return 1;
+}
+
+/* Retain only the two reader groups. Changing a label (Pause) or selection
+ * does not recreate a button. Changing the menu replaces only its own rows. */
+static int render_rows(Platform *platform, const UiScreen *screen, jobject parent,
+        size_t first, size_t count, ButtonGroup *group) {
+    JNIEnv *env = platform->activity->env;
+    if (group && same_rows(group, screen->actions + first, count)) {
+        for (size_t i = 0; i < count; ++i) {
+            RenderedAction *saved = &group->items[i];
+            const UiAction *action = &screen->actions[first + i];
+            int selected = !strcmp(action->identifier, screen->active);
+            if (!strcmp(saved->label, action->label) && selected == saved->selected) continue;
+            if (strcmp(saved->label, action->label)) {
+                set_text(env, saved->button, action->label);
+                free(saved->label);
+                saved->label = strdup(action->label);
+                if (!saved->label) group->ready = 0;
+            }
+            style_button(platform, saved->button, screen, action->identifier);
+            saved->selected = selected;
+        }
+        return 0;
+    }
+    if (group) {
+        (*env)->CallVoidMethod(env, parent, method(env, parent, "removeAllViews", "()V"));
+        clear_buttons(env, group);
+        group->items = count ? calloc(count, sizeof *group->items) : NULL;
+        if (group->items) group->count = count;
+        group->ready = !count || group->items;
+    }
+    jobject row = NULL;
+    int columns = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const UiAction *action = &screen->actions[first + i];
+        if (!row || columns == 3 || action->new_row) {
+            if (row) (*env)->DeleteLocalRef(env, row);
+            row = view(platform, "android/widget/LinearLayout");
+            add(env, parent, row, -1, -2);
+            columns = 0;
+        }
+        ++columns;
+        jobject button = view(platform, "android/widget/Button");
+        (*env)->CallVoidMethod(env, button, method(env, button, "setAllCaps", "(Z)V"), JNI_FALSE);
+        set_text(env, button, action->label);
+        style_button(platform, button, screen, action->identifier);
+        jstring tag = android_text(env, action->identifier);
+        (*env)->CallVoidMethod(env, button, method(env, button, "setContentDescription",
+            "(Ljava/lang/CharSequence;)V"), tag);
+        (*env)->CallVoidMethod(env, button, method(env, button, "setTag", "(Ljava/lang/Object;)V"), tag);
+        (*env)->CallVoidMethod(env, button, method(env, button, "setOnClickListener",
+            "(Landroid/view/View$OnClickListener;)V"), platform->listener);
+        add_button(env, row, button, screen, first + i);
+        if (group && group->items) {
+            RenderedAction *saved = &group->items[i];
+            keep(env, &saved->button, button);
+            saved->identifier = strdup(action->identifier);
+            saved->label = strdup(action->label);
+            saved->selected = !strcmp(action->identifier, screen->active);
+            saved->new_row = action->new_row;
+            if (!saved->identifier || !saved->label || !saved->button) group->ready = 0;
+        }
+        (*env)->DeleteLocalRef(env, tag);
+        (*env)->DeleteLocalRef(env, button);
+    }
+    if (row) (*env)->DeleteLocalRef(env, row);
+    return 1;
+}
+
+static void update_label(JNIEnv *env, jobject label, char **previous, const char *text) {
+    if (*previous && !strcmp(*previous, text)) return;
+    set_text(env, label, text);
+    free(*previous);
+    *previous = strdup(text);
+}
+
+static void reader_controls(Platform *platform, const UiScreen *screen) {
+    ReaderViews *views = &platform->views;
+    JNIEnv *env = platform->activity->env;
+    update_label(env, views->heading, &views->heading_text, screen->title);
+    update_label(env, views->notice, &views->notice_text, screen->notice);
+    size_t fixed = screen->fixed_action_count, extra = screen->action_count - fixed;
+    render_rows(platform, screen, views->fixed.rows, 0, fixed, &views->fixed);
+    if (render_rows(platform, screen, views->extra.rows, fixed, extra, &views->extra))
+        (*env)->CallVoidMethod(env, views->panel, method(env, views->panel, "scrollTo", "(II)V"), 0, 0);
+    (*env)->CallVoidMethod(env, views->panel, method(env, views->panel, "setVisibility", "(I)V"),
+        extra ? 0 : 8); /* View.VISIBLE or GONE */
+}
+
+static int cacheable(const UiScreen *screen) {
+    return screen->chart_revision > 0 && screen->separate_panel && screen->keep_screen_on &&
+        screen->fixed_action_count && !screen->editable && !screen->title_only &&
+        screen->title && screen->notice && *screen->notice && !screen->frets;
+}
+
+int platform_has_chart(Platform *platform, const UiScreen *screen) {
+    return cacheable(screen) && platform->views.revision == screen->chart_revision;
+}
+
+static void set_chart_text(JNIEnv *env, jobject body, const UiScreen *screen) {
+    if (!screen->span_count) { set_text(env, body, screen->body); return; }
+    jclass span_type = (*env)->FindClass(env, "android/text/SpannableString");
+    jstring source = android_text(env, screen->body);
+    jobject styled = (*env)->NewObject(env, span_type,
+        (*env)->GetMethodID(env, span_type, "<init>", "(Ljava/lang/CharSequence;)V"), source);
+    jclass colour_type = (*env)->FindClass(env, "android/text/style/ForegroundColorSpan");
+    jmethodID colour_init = (*env)->GetMethodID(env, colour_type, "<init>", "(I)V");
+    jmethodID set_span = (*env)->GetMethodID(env, span_type, "setSpan", "(Ljava/lang/Object;III)V");
+    for (size_t index = 0; index < screen->span_count; ++index) {
+        jobject colour = (*env)->NewObject(env, colour_type, colour_init, (jint)CHARCOAL_SECONDARY);
+        (*env)->CallVoidMethod(env, styled, set_span, colour, screen->spans[index].beginning,
+            screen->spans[index].ending, 33);
+        (*env)->DeleteLocalRef(env, colour);
+    }
+    (*env)->CallVoidMethod(env, body, method(env, body, "setText", "(Ljava/lang/CharSequence;)V"), styled);
+    (*env)->CallVoidMethod(env, body, method(env, body, "setTextColor", "(I)V"), (jint)CHARCOAL_TEXT);
+}
+
 void platform_present(Platform *platform, const UiScreen *screen) {
     uint64_t present_started = monotonic_millis();
     platform->scroll_pending = 0;
     platform->scroll_observed = 0;
     JNIEnv *env = platform->activity->env;
     (*env)->PushLocalFrame(env, 64);
+    ReaderViews *views = &platform->views;
+    int retain = cacheable(screen);
+    int reuse_tree = retain && views->revision > 0;
+    int reuse_chart = platform_has_chart(platform, screen);
+    size_t body_bytes = reuse_chart ? views->body_bytes : strlen(screen->body ? screen->body : "");
+    if (reuse_tree) {
+        reader_controls(platform, screen);
+        if (views->text_size != screen->text_size)
+            (*env)->CallVoidMethod(env, views->body, method(env, views->body, "setTextSize", "(F)V"),
+                (jfloat)screen->text_size);
+        if (!reuse_chart) set_chart_text(env, views->body, screen);
+        goto presented;
+    }
+    clear_reader_views(env, views);
     if (!screen->editable && platform->title_entry) {
         /* Dismiss the form's keyboard while its window token is still attached.
          * Replacing the EditText alone can leave the reader's viewport covered. */
@@ -305,14 +513,16 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     (*env)->CallVoidMethod(env, root, method(env, root, "setPadding", "(IIII)V"), 12, 10, 12, 10);
     (*env)->CallVoidMethod(env, root, method(env, root, "setFitsSystemWindows", "(Z)V"), JNI_TRUE);
     jobject heading = view(platform, "android/widget/TextView");
-    set_text(env, heading, screen->title);
+    if (retain) keep(env, &views->heading, heading);
+    else set_text(env, heading, screen->title);
     if (screen->separate_panel)
         (*env)->CallVoidMethod(env, heading, method(env, heading, "setMaxLines", "(I)V"), 2);
     (*env)->CallVoidMethod(env, heading, method(env, heading, "setTextSize", "(F)V"), 22.0f);
     add(env, root, heading, -1, -2);
     if (screen->notice && *screen->notice) {
         jobject notice = view(platform, "android/widget/TextView");
-        set_text(env, notice, screen->notice);
+        if (retain) keep(env, &views->notice, notice);
+        else set_text(env, notice, screen->notice);
         add(env, root, notice, -1, -2);
     }
     jobject scroll = view(platform, "android/widget/ScrollView");
@@ -320,40 +530,28 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     (*env)->CallVoidMethod(env, content, method(env, content, "setOrientation", "(I)V"), 1);
     /* A menu must open at its first row even halfway down a song. Only the
      * chart ScrollView is ever sampled for saved position or autoscroll. */
-    jobject extra = content;
-    jobject row = NULL;
-    int columns = 0;
-    for (size_t index = 0; index < screen->action_count; ++index) {
-        if (index == screen->fixed_action_count && screen->separate_panel) {
-            jobject panel = view(platform, "android/widget/ScrollView");
-            extra = view(platform, "android/widget/LinearLayout");
-            (*env)->CallVoidMethod(env, extra, method(env, extra, "setOrientation", "(I)V"), 1);
-            (*env)->CallVoidMethod(env, panel, method(env, panel, "addView", "(Landroid/view/View;)V"), extra);
-            add(env, root, panel, -1, -2);
-        }
-        if (!row || index == screen->fixed_action_count || columns == 3 || screen->actions[index].new_row) {
-            if (row) (*env)->DeleteLocalRef(env, row);
-            jobject action_parent = index < screen->fixed_action_count ? root : extra;
-            row = view(platform, "android/widget/LinearLayout");
-            add(env, action_parent, row, -1, -2);
-            columns = 0;
-        }
-        ++columns;
-        jobject button = view(platform, "android/widget/Button");
-        (*env)->CallVoidMethod(env, button, method(env, button, "setAllCaps", "(Z)V"), JNI_FALSE);
-        set_text(env, button, screen->actions[index].label);
-        style_button(platform, button, screen, screen->actions[index].identifier);
-        jstring tag = android_text(env, screen->actions[index].identifier);
-        (*env)->CallVoidMethod(env, button, method(env, button, "setContentDescription",
-            "(Ljava/lang/CharSequence;)V"), tag);
-        (*env)->CallVoidMethod(env, button, method(env, button, "setTag", "(Ljava/lang/Object;)V"), tag);
-        (*env)->CallVoidMethod(env, button, method(env, button, "setOnClickListener",
-            "(Landroid/view/View$OnClickListener;)V"), platform->listener);
-        add_equal_button(env, row, button);
-        (*env)->DeleteLocalRef(env, tag);
-        (*env)->DeleteLocalRef(env, button);
+    size_t fixed = screen->fixed_action_count;
+    jobject extra = content, panel = NULL;
+    if (screen->separate_panel) {
+        panel = view(platform, "android/widget/ScrollView");
+        extra = view(platform, "android/widget/LinearLayout");
+        (*env)->CallVoidMethod(env, extra, method(env, extra, "setOrientation", "(I)V"), 1);
+        (*env)->CallVoidMethod(env, panel, method(env, panel, "addView", "(Landroid/view/View;)V"), extra);
     }
-    if (row) (*env)->DeleteLocalRef(env, row);
+    if (retain) {
+        jobject controls = view(platform, "android/widget/LinearLayout");
+        (*env)->CallVoidMethod(env, controls, method(env, controls, "setOrientation", "(I)V"), 1);
+        add(env, root, controls, -1, -2);
+        keep(env, &views->root, root);
+        keep(env, &views->fixed.rows, controls);
+        keep(env, &views->extra.rows, extra);
+        keep(env, &views->panel, panel);
+        reader_controls(platform, screen);
+    } else {
+        render_rows(platform, screen, root, 0, fixed, NULL);
+        render_rows(platform, screen, extra, fixed, screen->action_count - fixed, NULL);
+    }
+    if (panel && (retain || screen->action_count > fixed)) add(env, root, panel, -1, -2);
     if (screen->editable) {
         jobject title = view(platform, "android/widget/EditText");
         set_text(env, title, screen->edit_title);
@@ -367,33 +565,20 @@ void platform_present(Platform *platform, const UiScreen *screen) {
         if (diagram) add(env, content, diagram, -1, 230);
     }
     jobject body = view(platform, screen->editable ? "android/widget/EditText" : "android/widget/TextView");
-    set_text(env, body, screen->body);
     (*env)->CallVoidMethod(env, body, method(env, body, "setTextSize", "(F)V"), (jfloat)screen->text_size);
     jclass typeface_type = (*env)->FindClass(env, "android/graphics/Typeface");
     jobject monospace = (*env)->GetStaticObjectField(env, typeface_type,
         (*env)->GetStaticFieldID(env, typeface_type, "MONOSPACE", "Landroid/graphics/Typeface;"));
     (*env)->CallVoidMethod(env, body, method(env, body, "setTypeface", "(Landroid/graphics/Typeface;)V"), monospace);
     if (screen->editable) {
+        set_text(env, body, screen->body);
         set_hint(env, body, screen->body_hint);
         if (!screen->title_only) keep(env, &platform->body_entry, body);
     }
     else {
         (*env)->CallVoidMethod(env, body, method(env, body, "setTextIsSelectable", "(Z)V"), JNI_TRUE);
-        if (screen->span_count) {
-            jclass span_type = (*env)->FindClass(env, "android/text/SpannableString");
-            jstring source = android_text(env, screen->body);
-            jobject styled = (*env)->NewObject(env, span_type,
-                (*env)->GetMethodID(env, span_type, "<init>", "(Ljava/lang/CharSequence;)V"), source);
-            jclass colour_type = (*env)->FindClass(env, "android/text/style/ForegroundColorSpan");
-            for (size_t index = 0; index < screen->span_count; ++index) {
-                jobject colour = (*env)->NewObject(env, colour_type,
-                    (*env)->GetMethodID(env, colour_type, "<init>", "(I)V"), (jint)CHARCOAL_SECONDARY);
-                (*env)->CallVoidMethod(env, styled, method(env, styled, "setSpan", "(Ljava/lang/Object;III)V"),
-                    colour, screen->spans[index].beginning, screen->spans[index].ending, 33);
-                (*env)->DeleteLocalRef(env, colour);
-            }
-            (*env)->CallVoidMethod(env, body, method(env, body, "setText", "(Ljava/lang/CharSequence;)V"), styled);
-        }
+        set_chart_text(env, body, screen);
+        if (retain) keep(env, &views->body, body);
     }
     if (!screen->title_only) add(env, content, body, -1, -2);
     (*env)->CallVoidMethod(env, scroll, method(env, scroll, "addView", "(Landroid/view/View;)V"), content);
@@ -403,11 +588,18 @@ void platform_present(Platform *platform, const UiScreen *screen) {
         method(env, platform->activity->clazz, "setContentView", "(Landroid/view/View;)V"), root);
     if (screen->fixed_action_count && !screen->editable)
         (*env)->CallBooleanMethod(env, root, method(env, root, "requestFocus", "()Z"));
+presented:
+    if ((*env)->ExceptionCheck(env)) clear_reader_views(env, views);
+    else if (retain) {
+        views->revision = screen->chart_revision;
+        views->body_bytes = body_bytes;
+        views->text_size = screen->text_size;
+    }
     report(env, "present platform Views");
     __android_log_print(ANDROID_LOG_INFO, "ChordReader",
-        "VIEW_PRESENT elapsed_ms=%llu actions=%zu spans=%zu text_bytes=%zu",
+        "VIEW_PRESENT elapsed_ms=%llu actions=%zu spans=%zu text_bytes=%zu tree_reused=%d chart_reused=%d",
         (unsigned long long)(monotonic_millis() - present_started),
-        screen->action_count, screen->span_count, strlen(screen->body ? screen->body : ""));
+        screen->action_count, screen->span_count, body_bytes, reuse_tree, reuse_chart);
     (*env)->PopLocalFrame(env, NULL);
 }
 
@@ -415,7 +607,11 @@ void platform_scroll(Platform *platform, int position) {
     if (!platform->scroll_view) return;
     JNIEnv *env = platform->activity->env;
     platform->requested_scroll = position;
-    if (!(*env)->CallBooleanMethod(env, platform->scroll_view,
+    /* An updated notice or panel may alter the chart's available height
+     * while the reused ScrollView itself still has the old measurements. */
+    if ((platform->views.root && (*env)->CallBooleanMethod(env, platform->views.root,
+            method(env, platform->views.root, "isLayoutRequested", "()Z"))) ||
+            !(*env)->CallBooleanMethod(env, platform->scroll_view,
             method(env, platform->scroll_view, "isLaidOut", "()Z")) ||
             (*env)->CallBooleanMethod(env, platform->scroll_view,
             method(env, platform->scroll_view, "isLayoutRequested", "()Z"))) {
@@ -590,29 +786,20 @@ char *platform_accidental_symbol(Platform *platform, const char *source) {
         "IDRIC_CORE_EXECUTED operation=accidental_symbol");
     return result;
 }
-char *platform_application_request(Platform *platform, const char *source) {
+static char *call_application(JNIEnv *env, jclass core, jmethodID request, const char *source) {
     uint64_t request_began = monotonic_millis();
-    if (!platform->idric_class) return NULL;
-    JNIEnv *env = platform->activity->env;
     jstring input = android_text(env, source);
     if (!input || (*env)->ExceptionCheck(env)) {
         report(env, "prepare checked application request");
         if (input) (*env)->DeleteLocalRef(env, input);
         return NULL;
     }
-    jstring output = (*env)->CallStaticObjectMethod(env, platform->idric_class,
-        platform->application_request, input);
+    jstring output = (*env)->CallStaticObjectMethod(env, core, request, input);
     char *result = NULL;
     if (!(*env)->ExceptionCheck(env) && output) result = native_text(env, output);
     report(env, "execute checked application request");
     (*env)->DeleteLocalRef(env, input);
     if (output) (*env)->DeleteLocalRef(env, output);
-    if (result) {
-        ++platform->core_calls[3];
-        unsigned char command = (unsigned char)source[0];
-        if (!platform->application_commands[command]++)
-            __android_log_print(ANDROID_LOG_INFO, "ChordReader", "IDRIC_APPLICATION_EXECUTED command=%c", command);
-    }
     uint64_t request_elapsed = monotonic_millis() - request_began;
     /* A running autoscroll clocks this call every 20 ms. Tracing each short
      * tick would itself add UI-thread load and obscure the stalls we seek. */
@@ -623,6 +810,94 @@ char *platform_application_request(Platform *platform, const char *source) {
             (unsigned long long)request_elapsed,
             strlen(source), result ? strlen(result) : 0, result != NULL);
     return result;
+}
+/* Only the activity thread touches the per-platform counters. */
+static void record_application_call(Platform *platform, unsigned char command) {
+    ++platform->core_calls[3];
+    if (!platform->application_commands[command]++)
+        __android_log_print(ANDROID_LOG_INFO, "ChordReader", "IDRIC_APPLICATION_EXECUTED command=%c", command);
+}
+char *platform_application_request(Platform *platform, const char *source) {
+    if (!platform->idric_class) return NULL;
+    char *result = call_application(platform->activity->env, platform->idric_class,
+        platform->application_request, source);
+    if (result) record_application_call(platform, (unsigned char)source[0]);
+    return result;
+}
+
+/* A slow check may outlive the activity. The detached worker owns a copy of
+ * the request and never dereferences the activity, Platform or Lua state. */
+struct CheckedRequest {
+    JavaVM *vm;
+    _Atomic(jclass) core;
+    jmethodID method;
+    char *source, *reply;
+    atomic_int references, done;
+};
+static void release_check(CheckedRequest *check) {
+    if (atomic_fetch_sub(&check->references, 1) == 1) {
+        free(check->source);
+        free(check->reply);
+        free(check);
+    }
+}
+static void *check_worker(void *data) {
+    CheckedRequest *check = data;
+    JNIEnv *env = NULL;
+    if ((*check->vm)->AttachCurrentThread(check->vm, &env, NULL) == JNI_OK) {
+        jclass core = atomic_exchange(&check->core, NULL);
+        if (core) {
+            check->reply = call_application(env, core, check->method, check->source);
+            (*env)->DeleteGlobalRef(env, core);
+        }
+        (*check->vm)->DetachCurrentThread(check->vm);
+    }
+    atomic_store(&check->done, 1);
+    release_check(check);
+    return NULL;
+}
+void platform_discard_request(Platform *platform, CheckedRequest *check) {
+    if (!check) return;
+    /* Before worker attachment (or if it failed), cleanup belongs to this
+     * thread. Otherwise the worker already owns the global reference. */
+    jclass core = atomic_exchange(&check->core, NULL);
+    if (core) {
+        JNIEnv *env = platform->activity->env;
+        (*env)->DeleteGlobalRef(env, core);
+    }
+    release_check(check);
+}
+CheckedRequest *platform_request_async(Platform *platform, const char *source) {
+    if (!platform->idric_class || platform->timer < 0) return NULL;
+    CheckedRequest *check = calloc(1, sizeof *check);
+    if (!check) return NULL;
+    check->source = strdup(source);
+    if (!check->source) { free(check); return NULL; }
+    check->vm = platform->activity->vm;
+    check->method = platform->application_request;
+    JNIEnv *env = platform->activity->env;
+    jclass core = (*env)->NewGlobalRef(env, platform->idric_class);
+    if (!core) {
+        report(env, "retain checked application class");
+        free(check->source); free(check); return NULL;
+    }
+    atomic_init(&check->core, core);
+    atomic_init(&check->done, 0);
+    atomic_init(&check->references, 2);
+    pthread_t worker;
+    if (pthread_create(&worker, NULL, check_worker, check)) {
+        release_check(check);
+        platform_discard_request(platform, check);
+        return NULL;
+    }
+    pthread_detach(worker);
+    return check;
+}
+const char *platform_poll_request(Platform *platform, CheckedRequest *check) {
+    if (!check || !atomic_load(&check->done)) return NULL;
+    if (!check->reply) return "0The songbook check failed. No changes were saved.";
+    record_application_call(platform, (unsigned char)check->source[0]);
+    return check->reply;
 }
 char *platform_read(Platform *platform, const char *name) {
     errno = 0;
@@ -644,22 +919,126 @@ char *platform_read(Platform *platform, const char *name) {
     errno = problem;
     return result;
 }
+static int write_and_sync(FILE *file, const char *text, size_t size, atomic_int *cancelled) {
+    if (!file) return 0;
+    size_t offset = 0;
+    while (offset < size && !(cancelled && atomic_load(cancelled))) {
+        size_t amount = size - offset;
+        if (amount > 65536) amount = 65536;
+        if (fwrite(text + offset, 1, amount, file) != amount) break;
+        offset += amount;
+    }
+    int passed = offset == size && !(cancelled && atomic_load(cancelled)) &&
+        !fflush(file) && !fsync(fileno(file));
+    if (fclose(file)) passed = 0;
+    return passed;
+}
+static void log_private_write(const char *name, size_t size, uint64_t write_began, int passed) {
+    __android_log_print(ANDROID_LOG_INFO, "ChordReader",
+        "PRIVATE_WRITE file=%s bytes=%zu elapsed_ms=%llu success=%d", name, size,
+        (unsigned long long)(monotonic_millis() - write_began), passed);
+}
 int platform_write(Platform *platform, const char *name, const char *text, size_t size) {
     uint64_t write_began = monotonic_millis();
     char *path = private_path(platform, name), *temporary = NULL;
     if (!path || asprintf(&temporary, "%s.new", path) < 0) { free(path); return 0; }
-    FILE *file = fopen(temporary, "wb");
-    int passed = file && fwrite(text, 1, size, file) == size;
-    if (file) {
-        if (fflush(file) || fsync(fileno(file))) passed = 0;
-        if (fclose(file)) passed = 0;
-    }
+    int passed = write_and_sync(fopen(temporary, "wb"), text, size, NULL);
     if (passed && rename(temporary, path)) passed = 0;
     if (!passed) unlink(temporary);
     free(path); free(temporary);
-    __android_log_print(ANDROID_LOG_INFO, "ChordReader",
-        "PRIVATE_WRITE file=%s bytes=%zu elapsed_ms=%llu success=%d", name, size,
-        (unsigned long long)(monotonic_millis() - write_began), passed);
+    log_private_write(name, size, write_began, passed);
+    return passed;
+}
+
+/* The worker owns a copy of the bytes and may write only its unique, private
+ * temporary file. The activity can withdraw permission at any time without
+ * waiting for disk I/O. Only finish_library(true) can publish the result. */
+typedef struct LibraryStage {
+    char *path, *temporary, *bytes;
+    size_t size;
+    uint64_t began;
+    struct stat previous, prepared;
+    int existed, created;
+    atomic_int references, cancelled, status;
+} LibraryStage;
+static void release_stage(LibraryStage *stage) {
+    if (atomic_fetch_sub(&stage->references, 1) != 1) return;
+    if (stage->created) unlink(stage->temporary);
+    free(stage->path); free(stage->temporary); free(stage->bytes); free(stage);
+}
+static void *stage_worker(void *data) {
+    LibraryStage *stage = data;
+    int ready = 0;
+    int fd = atomic_load(&stage->cancelled) ? -1 : mkstemp(stage->temporary);
+    if (fd >= 0) {
+        stage->created = 1;
+        FILE *file = fdopen(fd, "wb");
+        if (!file) close(fd);
+        else if (write_and_sync(file, stage->bytes, stage->size, &stage->cancelled) &&
+                !lstat(stage->temporary, &stage->prepared) && S_ISREG(stage->prepared.st_mode) &&
+                (uint64_t)stage->prepared.st_size == stage->size) ready = 1;
+    }
+    free(stage->bytes); stage->bytes = NULL;
+    atomic_store(&stage->status, ready);
+    release_stage(stage);
+    return NULL;
+}
+int platform_stage_library(Platform *platform, const char *bytes, size_t size) {
+    if (!platform->alive || platform->timer < 0 || platform->library_stage ||
+        !bytes || !size || memchr(bytes, 0, size)) return 0;
+    LibraryStage *stage = calloc(1, sizeof *stage);
+    if (!stage) return 0;
+    stage->began = monotonic_millis();
+    atomic_init(&stage->references, 1);
+    atomic_init(&stage->cancelled, 0);
+    atomic_init(&stage->status, -1);
+    stage->path = private_path(platform, "library.txt");
+    stage->temporary = private_path(platform, "library-stage.XXXXXX");
+    stage->bytes = malloc(size);
+    if (!stage->path || !stage->temporary || !stage->bytes) goto failed;
+    stage->existed = !lstat(stage->path, &stage->previous);
+    if (stage->existed ? !S_ISREG(stage->previous.st_mode) : errno != ENOENT) goto failed;
+    memcpy(stage->bytes, bytes, size);
+    stage->size = size;
+    atomic_fetch_add(&stage->references, 1);
+    pthread_t worker;
+    if (pthread_create(&worker, NULL, stage_worker, stage)) {
+        release_stage(stage);
+        goto failed;
+    }
+    pthread_detach(worker);
+    platform->library_stage = stage;
+    return 1;
+failed:
+    release_stage(stage);
+    return 0;
+}
+int platform_poll_library(Platform *platform) {
+    LibraryStage *stage = platform->library_stage;
+    return stage ? atomic_load(&stage->status) : 0;
+}
+static int same_private_file(const char *path, int existed, const struct stat *expected) {
+    struct stat current;
+    if (lstat(path, &current)) return !existed && errno == ENOENT;
+    return existed && S_ISREG(current.st_mode) && current.st_dev == expected->st_dev &&
+        current.st_ino == expected->st_ino && current.st_size == expected->st_size &&
+        current.st_mtim.tv_sec == expected->st_mtim.tv_sec && current.st_mtim.tv_nsec == expected->st_mtim.tv_nsec &&
+        current.st_ctim.tv_sec == expected->st_ctim.tv_sec && current.st_ctim.tv_nsec == expected->st_ctim.tv_nsec;
+}
+int platform_finish_library(Platform *platform, int commit) {
+    LibraryStage *stage = platform->library_stage;
+    if (!stage) return 0;
+    platform->library_stage = NULL;
+    int passed = 0;
+    if (commit && platform->alive && atomic_load(&stage->status) == 1 &&
+        same_private_file(stage->temporary, 1, &stage->prepared) &&
+        same_private_file(stage->path, stage->existed, &stage->previous) &&
+        !rename(stage->temporary, stage->path)) {
+        stage->created = 0;
+        passed = 1;
+    } else atomic_store(&stage->cancelled, 1);
+    if (commit) log_private_write("library.txt", stage->size, stage->began, passed);
+    release_stage(stage);
     return passed;
 }
 
@@ -683,6 +1062,9 @@ static int choose_document(Platform *platform, const char *action, const char *t
         android_text(env, mime));
     (*env)->CallObjectMethod(env, intent, method(env, intent, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;"),
         android_text(env, "android.intent.category.OPENABLE"));
+    if (request == 4101) (*env)->CallObjectMethod(env, intent, method(env, intent, "putExtra",
+        "(Ljava/lang/String;Z)Landroid/content/Intent;"),
+        android_text(env, "android.intent.extra.ALLOW_MULTIPLE"), JNI_TRUE);
     if (title) (*env)->CallObjectMethod(env, intent, method(env, intent, "putExtra",
         "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
         android_text(env, "android.intent.extra.TITLE"), android_text(env, title));
@@ -694,6 +1076,7 @@ static int choose_document(Platform *platform, const char *action, const char *t
     return passed;
 }
 int platform_choose_file(Platform *platform) {
+    if (platform->picker_uris || platform->mailbox[0] < 0) return 0;
     return choose_document(platform, "android.intent.action.OPEN_DOCUMENT", NULL, 4101);
 }
 int platform_export(Platform *platform, const char *title, const char *source, size_t size) {
@@ -730,7 +1113,7 @@ void platform_share(Platform *platform, const char *title, const char *source) {
  * selected IB Android package; IB owns the search URL and ICU acquisition.
  * If no IB SEARCH receiver is installed, leave ChordReader visible and report
  * an unavailable route. Never fall through to ACTION_VIEW/another browser. */
-int platform_search_ib(Platform *platform, const char *terms) {
+static int launch_ib_search(Platform *platform, const char *terms, int pick_chart) {
     if (!terms || !*terms) return 0;
     JNIEnv *env = platform->activity->env;
     (*env)->PushLocalFrame(env, 16);
@@ -743,19 +1126,31 @@ int platform_search_ib(Platform *platform, const char *terms) {
         method(env, intent, "putExtra",
             "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
         android_text(env, "query"), android_text(env, terms));
+    if (pick_chart && !(*env)->ExceptionCheck(env)) {
+        (*env)->CallObjectMethod(env, intent,
+            method(env, intent, "putExtra",
+                "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+            android_text(env, "org.isomorphisms.ib.pick_chart"), android_text(env, "1"));
+    }
     if (!(*env)->ExceptionCheck(env)) {
         /* A fresh for-result Activity carries Android's authenticated caller
          * package. IB refuses referrer extras and unauthenticated warm intents.
-         * 4104 is distinct from the 4101/4102 document picker/export requests;
-         * the existing result callback ignores this completion. */
+         * Ordinary search (4104) ignores completion. Only an explicit chart
+         * request (4105) accepts a returned snapshot. */
         (*env)->CallVoidMethod(env, platform->activity->clazz,
             method(env, platform->activity->clazz, "startActivityForResult",
-                "(Landroid/content/Intent;I)V"), intent, (jint)4104);
+                "(Landroid/content/Intent;I)V"), intent, pick_chart ? (jint)4105 : (jint)4104);
     }
     int accepted = !(*env)->ExceptionCheck(env);
     report(env, "request explicit IB search");
     (*env)->PopLocalFrame(env, NULL);
     return accepted;
+}
+int platform_search_ib(Platform *platform, const char *terms) {
+    return launch_ib_search(platform, terms, 0);
+}
+int platform_pick_chart(Platform *platform, const char *terms) {
+    return launch_ib_search(platform, terms, 1);
 }
 
 static void release_platform(Platform *platform) {
@@ -768,8 +1163,24 @@ static void release_platform(Platform *platform) {
 }
 static void discard_request(FetchRequest *request) {
     Platform *platform = request->platform;
+    for (size_t i = 0; i < request->document_count; ++i) {
+        free(request->documents[i].title);
+        free(request->documents[i].body);
+    }
+    free(request->documents);
     free(request->url); free(request->ticket); free(request->text); free(request->problem); free(request);
     release_platform(platform);
+}
+static void release_picker(JNIEnv *env, Platform *platform) {
+    keep(env, &platform->picker_uris, NULL);
+    keep(env, &platform->picker_resolver, NULL);
+}
+static void send_live_draft(Platform *platform) {
+    JNIEnv *env = platform->activity->env;
+    char *title = entry_text(env, platform->title_entry);
+    char *body = entry_text(env, platform->body_entry);
+    reader_event(platform->reader, "download-draft", title ? title : "", body ? body : "");
+    free(title); free(body);
 }
 static int fetch_finished(int descriptor, int events, void *data) {
     (void)events;
@@ -778,31 +1189,37 @@ static int fetch_finished(int descriptor, int events, void *data) {
     while (read(descriptor, &request, sizeof request) == sizeof request) {
         if (platform->reader) {
             JNIEnv *env = platform->activity->env;
-            char *title = entry_text(env, platform->title_entry);
-            char *body = entry_text(env, platform->body_entry);
-            reader_event(platform->reader, "download-draft", title ? title : "", body ? body : "");
-            free(title); free(body);
-            reader_event(platform->reader, request->problem ? "download_failed" : "downloaded",
-                request->ticket, request->problem ? request->problem : request->text);
+            send_live_draft(platform);
+            if (request->documents) {
+                release_picker(env, platform);
+                reader_documents(platform->reader, request->documents, request->document_count);
+            } else {
+                reader_event(platform->reader, request->problem ? "download_failed" : "downloaded",
+                    request->ticket, request->problem ? request->problem : request->text);
+            }
         }
         discard_request(request);
     }
     return 1;
 }
-static char *read_stream(JNIEnv *env, jobject stream) {
-    /* Bound one remote import, not the number of songs in a library. */
-    const size_t maximum_import_bytes = 16 * 1024 * 1024;
+#define IMPORT_BYTES (16 * 1024 * 1024)
+static char *read_stream(JNIEnv *env, jobject stream, size_t *remaining) {
     size_t used = 0, capacity = 8192;
     char *result = malloc(capacity);
     if (!result) return NULL;
     jbyteArray block = (*env)->NewByteArray(env, 8192);
+    if (!block) { free(result); return NULL; }
     jmethodID read_method = method(env, stream, "read", "([B)I");
     for (;;) {
         jint received = (*env)->CallIntMethod(env, stream, read_method, block);
         if ((*env)->ExceptionCheck(env)) { free(result); result = NULL; break; }
         if (received < 0) break;
-        if (!received) continue;
-        if (used + (size_t)received >= maximum_import_bytes) { free(result); result = NULL; break; }
+        if (!received || received > 8192) { free(result); result = NULL; break; }
+        if ((size_t)received > *remaining) {
+            *remaining = 0;
+            free(result); result = NULL; break;
+        }
+        *remaining -= (size_t)received;
         if (used + (size_t)received + 1 > capacity) {
             capacity = (used + (size_t)received + 1) * 2;
             char *grown = realloc(result, capacity);
@@ -810,6 +1227,7 @@ static char *read_stream(JNIEnv *env, jobject stream) {
             result = grown;
         }
         (*env)->GetByteArrayRegion(env, block, 0, received, (jbyte *)(result + used));
+        if ((*env)->ExceptionCheck(env)) { free(result); result = NULL; break; }
         used += (size_t)received;
     }
     (*env)->DeleteLocalRef(env, block);
@@ -817,9 +1235,16 @@ static char *read_stream(JNIEnv *env, jobject stream) {
     if (result) result[used] = 0;
     return result;
 }
+static void deliver_request(FetchRequest *request) {
+    Platform *platform = request->platform;
+    pthread_mutex_lock(&platform->lifetime);
+    int delivered = platform->alive &&
+        write(platform->mailbox[1], &request, sizeof request) == sizeof request;
+    pthread_mutex_unlock(&platform->lifetime);
+    if (!delivered) discard_request(request);
+}
 static void *fetch_worker(void *data) {
     FetchRequest *request = data;
-    Platform *platform = request->platform;
     JavaVM *vm = request->vm;
     JNIEnv *env = NULL;
     if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) {
@@ -841,7 +1266,8 @@ static void *fetch_worker(void *data) {
             jobject stream = (*env)->CallObjectMethod(env, connection,
                 method(env, connection, "getInputStream", "()Ljava/io/InputStream;"));
             if (stream && !(*env)->ExceptionCheck(env)) {
-                request->text = read_stream(env, stream);
+                size_t remaining = IMPORT_BYTES;
+                request->text = read_stream(env, stream, &remaining);
                 if (!(*env)->ExceptionCheck(env)) (*env)->CallVoidMethod(env, stream, method(env, stream, "close", "()V"));
             }
             report(env, "download chord source");
@@ -852,11 +1278,7 @@ static void *fetch_worker(void *data) {
         (*env)->PopLocalFrame(env, NULL);
         (*vm)->DetachCurrentThread(vm);
     }
-    pthread_mutex_lock(&platform->lifetime);
-    int delivered = platform->alive &&
-        write(platform->mailbox[1], &request, sizeof request) == sizeof request;
-    pthread_mutex_unlock(&platform->lifetime);
-    if (!delivered) discard_request(request);
+    deliver_request(request);
     return NULL;
 }
 int platform_fetch(Platform *platform, const char *url, const char *ticket) {
@@ -881,10 +1303,10 @@ static int timer_tick(int descriptor, int events, void *data) {
     uint64_t ticks;
     if (read(descriptor, &ticks, sizeof ticks) == sizeof ticks) {
         if (platform->scroll_pending) platform_scroll(platform, platform->requested_scroll);
-        /* An expanded chord list can fill a short landscape window. Don't
-         * advance the saved offset until the chart has a visible viewport. */
-        if (platform->reader && !platform->scroll_pending)
-            reader_tick(platform->reader, (unsigned)(ticks * 20));
+        /* An expanded panel can hide the chart. Continue to poll pending
+         * work, with no scroll time until the viewport becomes visible. */
+        if (platform->reader)
+            reader_tick(platform->reader, platform->scroll_pending ? 0 : (unsigned)(ticks * 20));
     }
     return 1;
 }
@@ -902,11 +1324,13 @@ static void pause_activity(ANativeActivity *activity) {
 static void destroy_activity(ANativeActivity *activity) {
     Platform *platform = activity->instance;
     if (platform->reader) { reader_stop(platform->reader); platform->reader = NULL; }
+    platform_finish_library(platform, 0);
     if (platform->timer >= 0) {
         if (platform->looper) ALooper_removeFd(platform->looper, platform->timer);
         close(platform->timer);
     }
     JNIEnv *env = activity->env;
+    clear_reader_views(env, &platform->views);
     keep(env, &platform->title_entry, NULL); keep(env, &platform->body_entry, NULL);
     keep(env, &platform->scroll_view, NULL); keep(env, &platform->listener, NULL);
     if (platform->idric_class) (*env)->DeleteGlobalRef(env, platform->idric_class);
@@ -915,6 +1339,7 @@ static void destroy_activity(ANativeActivity *activity) {
     if (*link) *link = platform->next;
     pthread_mutex_lock(&platform->lifetime);
     platform->alive = 0;
+    release_picker(env, platform);
     if (platform->mailbox[0] >= 0) {
         ALooper_removeFd(platform->looper, platform->mailbox[0]);
         FetchRequest *request;
@@ -943,10 +1368,134 @@ static char *document_name(JNIEnv *env, jobject resolver, jobject uri) {
     report(env, "query document metadata");
     if (!name) {
         jstring segment = (*env)->CallObjectMethod(env, uri, method(env, uri, "getLastPathSegment", "()Ljava/lang/String;"));
-        name = native_text(env, segment);
+        if (!(*env)->ExceptionCheck(env)) name = native_text(env, segment);
+        report(env, "read document path");
     }
     (*env)->PopLocalFrame(env, NULL);
     return name;
+}
+
+/* DocumentsUI commonly returns a ClipData with no data URI. Some providers
+ * also mirror a selection in getData. Keep picker order and read each URI
+ * once, even when two different files have the same display name. */
+#define PICKER_LIMIT 256
+static jobjectArray picker_uris(JNIEnv *env, jobject intent, const char **reason) {
+    jobject clip = (*env)->CallObjectMethod(env, intent,
+        method(env, intent, "getClipData", "()Landroid/content/ClipData;"));
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    jint count = clip ? (*env)->CallIntMethod(env, clip, method(env, clip, "getItemCount", "()I")) : 0;
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    *reason = "Select up to 256 files at a time";
+    if (count > PICKER_LIMIT) return NULL;
+    *reason = "The selection could not be read";
+    jclass ordered = (*env)->FindClass(env, "java/util/LinkedHashSet");
+    if (!ordered) return NULL;
+    jobject uris = (*env)->NewObject(env, ordered, (*env)->GetMethodID(env, ordered, "<init>", "()V"));
+    if (!uris) return NULL;
+    jmethodID add = method(env, uris, "add", "(Ljava/lang/Object;)Z");
+    jmethodID at = clip ? method(env, clip, "getItemAt", "(I)Landroid/content/ClipData$Item;") : NULL;
+    for (jint i = 0; i < count; ++i) {
+        jobject item = (*env)->CallObjectMethod(env, clip, at, i);
+        if (!item || (*env)->ExceptionCheck(env)) return NULL;
+        jobject uri = (*env)->CallObjectMethod(env, item, method(env, item, "getUri", "()Landroid/net/Uri;"));
+        if ((*env)->ExceptionCheck(env)) return NULL;
+        (*env)->CallBooleanMethod(env, uris, add, uri);
+        (*env)->DeleteLocalRef(env, uri);
+        (*env)->DeleteLocalRef(env, item);
+        if ((*env)->ExceptionCheck(env)) return NULL;
+    }
+    jobject data = (*env)->CallObjectMethod(env, intent, method(env, intent, "getData", "()Landroid/net/Uri;"));
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    if (data) (*env)->CallBooleanMethod(env, uris, add, data);
+    if ((*env)->ExceptionCheck(env)) return NULL;
+    jobjectArray result = (*env)->CallObjectMethod(env, uris, method(env, uris, "toArray", "()[Ljava/lang/Object;"));
+    if (!result || (*env)->ExceptionCheck(env)) return NULL;
+    jsize total = (*env)->GetArrayLength(env, result);
+    if (total > PICKER_LIMIT) { *reason = "Select up to 256 files at a time"; return NULL; }
+    return total ? result : NULL;
+}
+
+/* Content providers can wait on disk or the network. Only the worker touches
+ * their streams. Activity destruction releases the globals under the same
+ * lock used to take local references here. No View or Lua calls on this thread. */
+static void *document_worker(void *data) {
+    FetchRequest *request = data;
+    Platform *platform = request->platform;
+    JavaVM *vm = request->vm;
+    JNIEnv *env = NULL;
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) == JNI_OK) {
+        pthread_mutex_lock(&platform->lifetime);
+        jobject resolver = platform->alive ? (*env)->NewLocalRef(env, platform->picker_resolver) : NULL;
+        jobjectArray uris = resolver ? (*env)->NewLocalRef(env, platform->picker_uris) : NULL;
+        pthread_mutex_unlock(&platform->lifetime);
+        report(env, "retain document picker result");
+        size_t remaining = IMPORT_BYTES;
+        for (size_t i = 0; uris && i < request->document_count && platform->alive; ++i) {
+            if ((*env)->PushLocalFrame(env, 16) != JNI_OK) break;
+            PickedDocument *item = &request->documents[i];
+            jobject uri = (*env)->GetObjectArrayElement(env, uris, (jsize)i);
+            if (uri && !(*env)->ExceptionCheck(env)) {
+                item->title = document_name(env, resolver, uri);
+                if (!remaining) item->error = "Selection exceeds 16 MiB";
+                else {
+                    jobject stream = (*env)->CallObjectMethod(env, resolver, method(env, resolver, "openInputStream",
+                        "(Landroid/net/Uri;)Ljava/io/InputStream;"), uri);
+                    if (stream && !(*env)->ExceptionCheck(env)) {
+                        item->body = read_stream(env, stream, &remaining);
+                        report(env, "read selected document");
+                        (*env)->CallVoidMethod(env, stream, method(env, stream, "close", "()V"));
+                        if (!item->body && !remaining) item->error = "Selection exceeds 16 MiB";
+                    }
+                }
+            }
+            report(env, "open or close selected document");
+            (*env)->PopLocalFrame(env, NULL);
+        }
+        report(env, "read document selection");
+        (*vm)->DetachCurrentThread(vm);
+    }
+    deliver_request(request);
+    return NULL;
+}
+static void receive_selection(Platform *platform, jobject intent) {
+    JNIEnv *env = platform->activity->env;
+    const char *reason = "The selection could not be read";
+    jobjectArray uris = intent ? picker_uris(env, intent, &reason) : NULL;
+    if (!uris || (*env)->ExceptionCheck(env)) {
+        report(env, "read picker URIs");
+        reader_event(platform->reader, "import_failed", "", reason);
+        return;
+    }
+    jsize count = (*env)->GetArrayLength(env, uris);
+    if (platform->picker_uris || platform->mailbox[0] < 0) {
+        reader_event(platform->reader, "import_failed", "", "File import is busy or unavailable");
+        return;
+    }
+    jobject resolver = (*env)->CallObjectMethod(env, platform->activity->clazz,
+        method(env, platform->activity->clazz, "getContentResolver", "()Landroid/content/ContentResolver;"));
+    if (resolver && !(*env)->ExceptionCheck(env)) keep(env, &platform->picker_resolver, resolver);
+    if (platform->picker_resolver) keep(env, &platform->picker_uris, uris);
+    report(env, "prepare document picker worker");
+    FetchRequest *request = platform->picker_uris ? calloc(1, sizeof *request) : NULL;
+    if (request) {
+        request->platform = platform; request->vm = platform->activity->vm;
+        atomic_fetch_add(&platform->references, 1);
+        request->documents = calloc((size_t)count, sizeof *request->documents);
+        if (request->documents) {
+            request->document_count = (size_t)count;
+            pthread_t worker;
+            if (!pthread_create(&worker, NULL, document_worker, request)) {
+                pthread_detach(worker);
+                char number[16];
+                snprintf(number, sizeof number, "%d", count);
+                reader_event(platform->reader, "import-start", number, "");
+                return;
+            }
+        }
+        discard_request(request);
+    }
+    release_picker(env, platform);
+    reader_event(platform->reader, "import_failed", "", "File import could not start");
 }
 static void receive_intent(Platform *platform) {
     if (!platform->reader) return;
@@ -987,7 +1536,8 @@ static void receive_intent(Platform *platform) {
             jobject stream = (*env)->CallObjectMethod(env, resolver, method(env, resolver, "openInputStream",
                 "(Landroid/net/Uri;)Ljava/io/InputStream;"), uri);
             if (stream && !(*env)->ExceptionCheck(env)) {
-                char *source = read_stream(env, stream);
+                size_t remaining = IMPORT_BYTES;
+                char *source = read_stream(env, stream, &remaining);
                 report(env, "read imported document");
                 (*env)->CallVoidMethod(env, stream, method(env, stream, "close", "()V"));
                 report(env, "close imported document");
@@ -1017,9 +1567,27 @@ static void activity_new_intent(JNIEnv *env, jobject activity, jobject intent) {
     if (!(*env)->ExceptionCheck(env)) receive_intent(platform);
     report(env, "receive Android intent callback");
 }
+static void receive_chart(JNIEnv *env, Platform *platform, jint result, jobject intent) {
+    if (!platform->reader) return;
+    send_live_draft(platform);
+    char *json = NULL;
+    if (result == -1 && intent) {
+        jstring value = (*env)->CallObjectMethod(env, intent, method(env, intent, "getStringExtra",
+            "(Ljava/lang/String;)Ljava/lang/String;"), android_text(env, "org.isomorphisms.ib.chart_snapshot"));
+        if (value && !(*env)->ExceptionCheck(env)) {
+            /* Bound the Android string before allocating its UTF-8 copy. */
+            jsize units = (*env)->GetStringLength(env, value);
+            if (units > 0 && units <= 131072) json = native_text(env, value);
+        }
+        report(env, "read returned IB chart");
+    }
+    const char *event = json ? "chart-result" : result == 0 ? "chart-cancelled" : "chart-failed";
+    reader_event(platform->reader, event, "", json ? json : "");
+    free(json);
+}
 static void activity_result(JNIEnv *env, jobject activity, jint request, jint result, jobject intent) {
     Platform *platform = platform_for_activity(env, activity);
-    if (!platform || (request != 4101 && request != 4102)) return;
+    if (!platform || (request != 4101 && request != 4102 && request != 4105)) return;
     (*env)->PushLocalFrame(env, 24);
     jclass parent = (*env)->FindClass(env, "android/app/NativeActivity");
     (*env)->CallNonvirtualVoidMethod(env, activity, parent,
@@ -1028,12 +1596,14 @@ static void activity_result(JNIEnv *env, jobject activity, jint request, jint re
         platform->pending_export = platform_read(platform, "pending-export.txt");
         if (platform->pending_export) platform->pending_export_size = strlen(platform->pending_export);
     }
-    if (result == -1 && intent) {
+    if (request == 4105) {
+        receive_chart(env, platform, result, intent);
+    } else if (result == -1 && request == 4101 && platform->reader) {
+        /* The result belongs to this request, not to the launch intent. */
+        receive_selection(platform, intent);
+    } else if (result == -1 && request == 4102 && intent) {
         jobject uri = (*env)->CallObjectMethod(env, intent, method(env, intent, "getData", "()Landroid/net/Uri;"));
-        if (request == 4101 && uri) {
-            (*env)->CallVoidMethod(env, activity, method(env, activity, "setIntent", "(Landroid/content/Intent;)V"), intent);
-            receive_intent(platform);
-        } else if (request == 4102 && uri && platform->pending_export) {
+        if (uri && platform->pending_export) {
             jobject resolver = (*env)->CallObjectMethod(env, activity,
                 method(env, activity, "getContentResolver", "()Landroid/content/ContentResolver;"));
             jobject stream = (*env)->CallObjectMethod(env, resolver, method(env, resolver, "openOutputStream",
@@ -1072,7 +1642,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void *saved, size_t sav
     platform->activity = activity; platform->timer = -1;
     platform->mailbox[0] = -1; platform->mailbox[1] = -1;
     atomic_init(&platform->references, 1);
-    platform->alive = 1;
+    atomic_init(&platform->alive, 1);
     platform->next = activities; activities = platform;
     activity->instance = platform;
     activity->callbacks->onPause = pause_activity;
@@ -1113,18 +1683,24 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void *saved, size_t sav
     jobject listener = (*env)->NewObject(env, type, (*env)->GetMethodID(env, type, "<init>", "()V"));
     keep(env, &platform->listener, listener);
     (*env)->PopLocalFrame(env, NULL);
-    platform->reader = reader_start(platform);
     platform->looper = ALooper_forThread();
-    if (platform->looper && !pipe2(platform->mailbox, O_NONBLOCK | O_CLOEXEC))
+    if (platform->looper && !pipe2(platform->mailbox, O_NONBLOCK | O_CLOEXEC) &&
         ALooper_addFd(platform->looper, platform->mailbox[0], ALOOPER_POLL_CALLBACK,
-            ALOOPER_EVENT_INPUT, fetch_finished, platform);
-    platform->timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
-    if (platform->timer >= 0 && platform->looper) {
-        struct itimerspec interval = { .it_interval = {0, 20000000}, .it_value = {0, 20000000} };
-        if (!timerfd_settime(platform->timer, 0, &interval, NULL))
-            ALooper_addFd(platform->looper, platform->timer, ALOOPER_POLL_CALLBACK,
-                ALOOPER_EVENT_INPUT, timer_tick, platform);
+            ALOOPER_EVENT_INPUT, fetch_finished, platform) < 0) {
+        close(platform->mailbox[0]); close(platform->mailbox[1]);
+        platform->mailbox[0] = platform->mailbox[1] = -1;
     }
+    if (platform->looper) platform->timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+    if (platform->timer >= 0) {
+        struct itimerspec interval = { .it_interval = {0, 20000000}, .it_value = {0, 20000000} };
+        if (timerfd_settime(platform->timer, 0, &interval, NULL) ||
+            ALooper_addFd(platform->looper, platform->timer, ALOOPER_POLL_CALLBACK,
+                ALOOPER_EVENT_INPUT, timer_tick, platform) < 0) {
+            close(platform->timer);
+            platform->timer = -1;
+        }
+    }
+    platform->reader = reader_start(platform);
     receive_intent(platform);
     __android_log_print(ANDROID_LOG_INFO, "ChordReader", "PLATFORM_CREATED package=org.isomorphisms.chordreader.dev");
 }

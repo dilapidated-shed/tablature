@@ -81,6 +81,48 @@ local intact=app.snapshot()
 app.event("incoming","Invalid.txt","C\0broken")
 assert(app.snapshot() == intact and model.notice:find("UTF-8",1,true))
 
+local searches={}
+platform.pick_chart=function(query) searches[#searches+1]=query; return true end
+local title="Björk & C♯"
+app.event("import","","")
+app.event("pick-chart","   ","")
+app.event("pick-chart",title,"Existing chart")
+assert(#searches==0 and model.body=="Existing chart")
+app.event("pick-chart",title,"")
+assert(searches[1]==title.." chords")
+app.event("suspend",title,"")
+app.event("download-draft",title,"")
+local prior=app.snapshot()
+app.event("chart-result","",[[{"kind":"pre","text":"   C♯\tG/B\nOne & two \ud83c\udfb5\n"}]])
+app.event("resume","","")
+assert(model.edit_title==title and model.body=="   C♯\tG/B\nOne & two 🎵\n" and app.snapshot()==prior)
+app.event("pick-chart",title.." chords","")
+assert(searches[2]==title.." chords")
+app.event("chart-cancelled","","")
+assert(model.edit_title==title.." chords" and model.body=="")
+app.event("pick-chart",title,"")
+app.event("download-draft",title,"Live edit")
+app.event("chart-result","",[[{"kind":"page","text":"Stale page"}]])
+assert(model.body=="Live edit")
+for _,source in ipairs({"null","[]","broken",[[{"kind":"pre","text":"\ud800"}]],
+    [[{"kind":"pre","text":"\u0000"}]],[[{"kind":"html","text":"No"}]],
+    [[{"kind":"page","text":"https://example.invalid/song"}]],
+    '{"kind":"selection","text":"'..string.rep("x",49153)..'"}'}) do
+  app.event("pick-chart",title,"")
+  app.event("chart-result","",source)
+  assert(model.body=="" and model.notice:find("could not return",1,true))
+end
+for _,kind in ipairs({"selection","page"}) do
+  app.event("pick-chart",title,"")
+  app.event("chart-result","",'{"kind":"'..kind..'","text":"  G   C\\nOne & two"}')
+  assert(model.body=="  G   C\nOne & two" and app.snapshot()==prior)
+end
+app.event("pick-chart",title,"")
+app.event("cancel",title,"")
+app.event("chart-result","",[[{"kind":"pre","text":"Late chart"}]])
+assert(not model.editable and #requests==before)
+print("PASS\tIB chart handoff, exact Unicode draft, review, stale and malformed returns")
+
 -- Optional private acceptance inputs never become public repository fixtures.
 local supplied=0
 for index=2,#arg do
