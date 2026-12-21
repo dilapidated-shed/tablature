@@ -15,7 +15,7 @@ APP_FILES := platform.c lua-runtime.c
 .PHONY: native
 native: $(OUTPUT)
 
-$(OUTPUT): $(APP_FILES) platform.h lua-platform.h $(LUA_FILES)
+$(OUTPUT): $(APP_FILES) platform.h library-match.h join-parts.h lua-platform.h $(LUA_FILES)
 	@test -x "$(CLANG)" && test -f "$(LUA_SOURCE)/lua.h"
 	mkdir -p "$(@D)"
 	$(CLANG) --target=$(TARGET) --sysroot="$(SYSROOT)" -std=c11 -O2 \

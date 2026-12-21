@@ -5,6 +5,7 @@
 #include "platform.h"
 #include <android/log.h>
 #include <lauxlib.h>
+#include "join-parts.h"
 #include <lua.h>
 #include <lualib.h>
 #include <stdint.h>
@@ -94,6 +95,12 @@ static int present(lua_State *lua) {
     platform_present(instance->platform, &screen);
     free(actions); free(spans); free(frets);
     return 0;
+}
+static int library_matches(lua_State *lua) {
+    size_t size;
+    const char *bytes = luaL_checklstring(lua, 1, &size);
+    lua_pushboolean(lua, platform_library_matches(reader(lua)->platform, bytes, size));
+    return 1;
 }
 static int read_private(lua_State *lua) {
     char *text = platform_read(reader(lua)->platform, luaL_checkstring(lua, 1));
@@ -239,6 +246,8 @@ void *reader_start(Platform *platform) {
     lua_getfield(lua, -1, "new"); lua_newtable(lua);
     bind(lua, instance, "present", present); bind(lua, instance, "read", read_private);
     bind(lua, instance, "write", write_private); bind(lua, instance, "asset", read_asset);
+    bind(lua, instance, "library_matches", library_matches);
+    bind(lua, instance, "join_parts", join_parts);
     bind(lua, instance, "stage_library", stage_library);
     bind(lua, instance, "poll_library", poll_library);
     bind(lua, instance, "finish_library", finish_library);
@@ -271,8 +280,8 @@ static void dispatch_event(Reader *instance, const char *identifier, uint64_t ev
     if (status != LUA_OK) failed(instance, identifier);
     else __android_log_print(ANDROID_LOG_INFO, "ChordReader", "APPLICATION_EVENT %s", identifier);
     __android_log_print(ANDROID_LOG_INFO, "ChordReader",
-        "EVENT_LATENCY event=%s elapsed_ms=%llu success=%d", identifier,
-        (unsigned long long)(monotonic_millis() - event_began), status == LUA_OK);
+        "EVENT_LATENCY event=%s elapsed_ms=%llu success=%d lua_kib=%d", identifier,
+        (unsigned long long)(monotonic_millis() - event_began), status == LUA_OK, lua_gc(instance->lua, LUA_GCCOUNT));
 }
 void reader_event(void *opaque, const char *identifier, const char *title, const char *body) {
     uint64_t event_began = monotonic_millis();

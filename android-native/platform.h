@@ -37,6 +37,7 @@ int platform_choose_file(Platform *);
 int platform_search_ib(Platform *, const char *);
 int platform_pick_chart(Platform *, const char *);
 int platform_fetch(Platform *, const char *, const char *);
+int platform_library_matches(Platform *, const char *, size_t);
 char *platform_read(Platform *, const char *);
 int platform_write(Platform *, const char *, const char *, size_t);
 /* The activity alone can commit a synchronized library stage. Poll returns

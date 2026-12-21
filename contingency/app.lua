@@ -36,7 +36,7 @@ local function record_parts(state)
   return pieces
 end
 local function records(state) return table.concat(record_parts(state)) end
-local function encode(state,block)
+local function encode(state,block,join)
   local prefix=header.."P"..field(tostring(state.size))..field(tostring(state.speed))..
     field(state.instrument).."A"..field(state.auto_cleanup == false and "0" or "1")
   local pieces={}
@@ -59,7 +59,7 @@ local function encode(state,block)
   if block == "" then return prefix..suffix end
   local parts=block or record_parts(state)
   parts[1],parts[#parts]=prefix,suffix
-  return table.concat(parts)
+  return (join and join(parts)) or table.concat(parts)
 end
 local function decode(raw,defer_keys)
   assert(raw:sub(1,#header) == header,"Unrecognised library header")
@@ -220,7 +220,7 @@ local function new(platform)
     local metadata=encode(state,"")
     if admitted.metadata ~= metadata then
       admitted.block=admitted.block or record_parts(state)
-      local bytes=encode(state,admitted.block)
+      local bytes=encode(state,admitted.block,platform.join_parts)
       admitted.bytes=bytes == raw and raw or bytes
       admitted.metadata=metadata
     end
@@ -410,7 +410,7 @@ local function new(platform)
       end
       changed.songs,changed.setlists=songs,state.setlists
       parts=record_parts(changed)
-      encoded=encode(changed,parts)
+      encoded=encode(changed,parts,platform.join_parts)
     elseif input ~= state and (event == "setlist" or event == "remove-setlist") then
       assert(records({songs=input.songs,setlists={}}) == records({songs=changed.songs,setlists={}}))
       changed.songs=state.songs
@@ -419,7 +419,7 @@ local function new(platform)
       assert(records(changed) == records(input),"Reader transition changed projected records")
       changed.songs,changed.setlists=state.songs,state.setlists
       admitted.block=admitted.block or record_parts(state)
-      encoded=encode(changed,admitted.block)
+      encoded=encode(changed,admitted.block,platform.join_parts)
     end
     if submit then return {state=changed,bytes=encoded,parts=parts} end
     return apply_transition(changed,encoded,parts)
@@ -434,8 +434,13 @@ local function new(platform)
   local storage_changed=false
   local conflict_notice="The songbook changed or could not be read. Reopen it before saving."
   local function current_file(expected)
-    local readable,latest=pcall(platform.read,"library.txt")
-    storage_changed=raw ~= expected or not readable or latest ~= expected
+    if expected and platform.library_matches then
+      local readable,same=pcall(platform.library_matches,expected)
+      storage_changed=raw ~= expected or not readable or not same
+    else
+      local readable,latest=pcall(platform.read,"library.txt")
+      storage_changed=raw ~= expected or not readable or latest ~= expected
+    end
     if storage_changed then cancel_navigation() end
     return not storage_changed
   end
@@ -978,7 +983,7 @@ local function new(platform)
         return
       end
       local parts=record_parts(candidate)
-      local bytes=encode(candidate,parts)
+      local bytes=encode(candidate,parts,platform.join_parts)
       commit(bytes,expected,function(passed,reason)
         review.busy=false
         if passed then
@@ -1177,6 +1182,15 @@ local function new(platform)
       local unchanged=draft_body == pending_download.body
       pending_download=nil
       if not unchanged then notice="Download finished; your edited text was kept"; present(); return end
+    end
+    -- Android already owns the live editor. A successful handoff needs
+    -- neither a rebuilt form nor a second copy of its text in new Views.
+    if id == "choose-file" and mode == "import" and presentation_ready and
+        not selection and raw_checked and known_records() and platform.stage_library then
+      draft_title,draft_body=title,body
+      if platform.choose_file() then return end
+      notice="The Android document picker could not be opened"
+      return present()
     end
     local resume_ready=id == "resume" and presentation_ready
     local prior_songs,prior_lists=state.songs,state.setlists
@@ -1404,7 +1418,9 @@ local function new(platform)
         presentation_ready=resume_ready
         return initial_save()
       end
-      local latest=platform.read("library.txt")
+      -- A changed file still goes through full decoding and admission.
+      local latest=raw and platform.library_matches and platform.library_matches(raw)
+        and raw or platform.read("library.txt")
       if latest ~= raw then cancel_navigation() end
       if latest ~= raw then resume_ready=false end
       if not latest and raw then

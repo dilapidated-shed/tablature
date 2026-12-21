@@ -3,6 +3,7 @@
  */
 #include "platform.h"
 #include "dex-cache.h"
+#include "library-match.h"
 #include "native/presentation/charcoal.h"
 #include <android/asset_manager.h>
 #include <android/log.h>
@@ -899,6 +900,16 @@ const char *platform_poll_request(Platform *platform, CheckedRequest *check) {
     record_application_call(platform, (unsigned char)check->source[0]);
     return check->reply;
 }
+int platform_library_matches(Platform *platform, const char *expected, size_t size) {
+    char *path = private_path(platform, "library.txt");
+    if (!path) return 0;
+    FILE *file = fopen(path, "rb");
+    free(path);
+    if (!file) return 0;
+    int matches = library_matches_stream(file, expected, size);
+    return fclose(file) == 0 && matches;
+}
+
 char *platform_read(Platform *platform, const char *name) {
     errno = 0;
     char *path = private_path(platform, name);
@@ -1233,6 +1244,9 @@ static char *read_stream(JNIEnv *env, jobject stream, size_t *remaining) {
     (*env)->DeleteLocalRef(env, block);
     if (result && memchr(result, 0, used)) { free(result); result = NULL; }
     if (result) result[used] = 0;
+    __android_log_print(ANDROID_LOG_INFO, "ChordReader",
+        "STREAM_READ bytes=%zu native_capacity=%zu jni_block=8192 success=%d",
+        used, capacity, result != NULL);
     return result;
 }
 static void deliver_request(FetchRequest *request) {
