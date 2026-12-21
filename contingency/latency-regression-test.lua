@@ -6,15 +6,17 @@ package.path=repository.."/contingency/?.lua"
 package.loaded.music=assert(loadfile(repository.."/contingency/managed-music.lua"))()
 local application=require("app")
 local source=("Am  C♯7\r\nOriginal text and whitespace remain here.\n"):rep(120)
+local inactive_source="Am\r\nSecond source\n"
 local initial=application.encode({size=20,speed=24,instrument="Guitar",songs={
   {id="1",title="Synthetic long chart",source=source},
-  {id="2",title="Second chart",source="Am\r\nSecond source\n"}},
+  {id="2",title="Second chart",source=inactive_source}},
   setlists={{name="Both",ids={"1","2","1"}}},
   session={id="1",screen="reading_song",shift=0,capo=0,scroll=0}})
 local files={["library.txt"]=initial}
 local calls={b=0,c=0,v=0,u=0,n=0,k=0,write=0,present=0}
 local model,position=nil,0
 local reject_validation,reject_render,reject_recognition=false,false,false
+local reject_transition,last_checked_snapshot=false,nil
 local function take_field(text,at)
   local colon=assert(text:find(":",at,true))
   local count=assert(tonumber(text:sub(at,colon-1)))
@@ -57,6 +59,7 @@ local function checked(command)
   assert(at == #command+1)
   local state=application.decode(encoded)
   if state.session.scroll < 0 then return "0Invalid stored reader state" end
+  if reject_transition then return "0Simulated transition refusal" end
   if event == "speed" then state.speed=assert(tonumber(first))
   elseif event == "size" then state.size=assert(tonumber(first))
   elseif event == "instrument" then state.instrument=first
@@ -75,7 +78,8 @@ local function checked(command)
       if song.id == first then song.title=second; song.source=third end
     end
   else error("Unsupported mock transition: "..event) end
-  return "1"..application.encode(state)
+  last_checked_snapshot=application.encode(state)
+  return "1"..last_checked_snapshot
 end
 local failed=false
 local platform={
@@ -103,7 +107,18 @@ assert(calls.b == 1 and calls.c == 1,"Scroll toggles must reuse checked chart/sp
 app.event("faster","","")
 assert(calls.v == 1 and calls.write == 1,"A checked speed change must persist without revalidation")
 assert(calls.b == 1 and calls.c == 1,"Speed does not alter chart rendering")
+local scan_count=0
+local count_characters=utf8.len
+utf8.len=function(text,...)
+  if text == inactive_source then scan_count=scan_count+1 end
+  return count_characters(text,...)
+end
 app.event("up","","")
+utf8.len=count_characters
+-- Input encode and response decode in the frontend, plus decode and encode in
+-- the checked test double. There must be no fifth scan for another save encode.
+assert(scan_count == 4,"A semitone save needlessly rescanned the inactive chart: "..scan_count)
+assert(files["library.txt"] == last_checked_snapshot,"The save changed the checked snapshot bytes")
 assert(calls.v == 1 and calls.write == 2,"A checked semitone change must persist without revalidation")
 assert(calls.b == 2 and calls.c == 2 and model.body:find("shift=1",1,true),"Shift must invalidate the checked chart")
 assert(application.decode(files["library.txt"]).songs[1].source == source,"Original bytes changed")
@@ -116,6 +131,17 @@ assert(files["library.txt"] == previous,"Failed durable write replaced the libra
 app.event("suspend","","") -- retry the failed state, no UI re-render
 assert(files["library.txt"] ~= previous and calls.write == 4,"Failed write was not retried")
 assert(application.decode(files["library.txt"]).songs[1].source == source)
+-- A refusal can still be followed by a valid save of a newer viewport. It must
+-- not persist a stale successful transition or promote the refused semitone.
+local shift_before_refusal=application.decode(files["library.txt"]).session.shift
+position=37
+reject_transition=true
+app.event("up","","")
+reject_transition=false
+local after_refusal=application.decode(files["library.txt"])
+assert(after_refusal.session.shift == shift_before_refusal and after_refusal.session.scroll == 37,
+  "Refused transition overwrote the viewport or changed transposition")
+assert(model.notice:find("transition refusal",1,true),"Refused transition was hidden")
 local external=application.decode(files["library.txt"])
 external.size=22
 files["library.txt"]=application.encode(external)
@@ -212,4 +238,4 @@ app.event("resume","","")
 app.event("up","","")
 app.stop()
 assert(files["library.txt"] == "corrupt" and calls.write == writes,"Corrupt external reload was overwritten")
-print("PASS\tMOCK transport: 100 scroll toggles avoid redundant v/b/c/write; cache invalidation, validation/render/recognition refusals, failed-write retry, source bytes, viewport and corrupt reload")
+print("PASS\tMOCK transport: semitone save reuses checked bytes; 100 scroll toggles avoid redundant v/b/c/write; cache invalidation, refusals, failed-write retry, source bytes, viewport and corrupt reload")

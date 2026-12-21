@@ -209,6 +209,13 @@ local function new(platform)
     shift,capo,scroll=session.shift,session.capo,session.scroll
     return true
   end
+  local function persist_snapshot(encoded)
+    if encoded == raw then raw_checked=true; return true end
+    if not platform.write("library.txt",encoded) then notice="Saving failed; existing data was retained"; return false end
+    raw=encoded
+    raw_checked=true
+    return true
+  end
   local function save()
     if locked then return false end
     capture_session()
@@ -221,11 +228,7 @@ local function new(platform)
       if checked:sub(1,1) ~= "1" then notice=checked:sub(2); return false end
       encoded=checked:sub(2)
     end
-    if encoded == raw then raw_checked=true; return true end
-    if not platform.write("library.txt",encoded) then notice="Saving failed; existing data was retained"; return false end
-    raw=encoded
-    raw_checked=true
-    return true
+    return persist_snapshot(encoded)
   end
   local function dictionary()
     if dictionaries[state.instrument] then return dictionaries[state.instrument] end
@@ -539,7 +542,14 @@ local function new(platform)
       end
     elseif id == "up" or id == "down" or id == "capo-up" or id == "capo-down" then
       scroll=viewport_position()
-      if platform.application_request then transition(id)
+      if platform.application_request then
+        if transition(id) then
+          -- Nothing changes the checked snapshot before this save. Persist it
+          -- directly instead of encoding the whole songbook a second time.
+          persist_snapshot(checked_transition)
+          present()
+          return
+        end
       elseif id == "up" then shift=shift+1; state.key_interval=nil
       elseif id == "down" then shift=shift-1; state.key_interval=nil
       elseif id == "capo-up" then capo=capo+1

@@ -28,6 +28,10 @@ local cases={
     "Render request must carry only the selected chart"},
   {"negative-viewport","return math.max(0,platform.scroll_position())","return platform.scroll_position()",
     "Top-edge overscroll blocked the semitone action or persisted a negative viewport"},
+  {"encode-songbook-again","persist_snapshot(checked_transition)","save()",
+    "A semitone save needlessly rescanned the inactive chart"},
+  {"reuse-stale-snapshot","persist_snapshot(checked_transition)","persist_snapshot(raw)",
+    "The save changed the checked snapshot bytes"},
 }
 for _,case in ipairs(cases) do
   local first,last=source:find(case[2],1,true)
