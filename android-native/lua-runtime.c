@@ -35,6 +35,11 @@ static int present(lua_State *lua) {
     screen.notice = text_field(lua, 1, "notice", "");
     screen.body = text_field(lua, 1, "body", "");
     screen.edit_title = text_field(lua, 1, "edit_title", "");
+    screen.title_hint = text_field(lua, 1, "title_hint", "");
+    screen.body_hint = text_field(lua, 1, "body_hint", "");
+    screen.active = text_field(lua, 1, "active", "");
+    lua_getfield(lua, 1, "title_only"); screen.title_only = lua_toboolean(lua, -1); lua_pop(lua, 1);
+    lua_getfield(lua, 1, "separate_panel"); screen.separate_panel = lua_toboolean(lua, -1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "editable"); screen.editable = lua_toboolean(lua, -1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "keep_screen_on"); screen.keep_screen_on = lua_toboolean(lua, -1); lua_pop(lua, 1);
     lua_getfield(lua, 1, "size"); screen.text_size = (int)luaL_optinteger(lua, -1, 20); lua_pop(lua, 1);
@@ -50,6 +55,9 @@ static int present(lua_State *lua) {
         lua_rawgeti(lua, -1, (lua_Integer)index + 1);
         actions[index].identifier = text_field(lua, lua_gettop(lua), "id", "");
         actions[index].label = text_field(lua, lua_gettop(lua), "label", "");
+        lua_getfield(lua, -1, "new_row");
+        actions[index].new_row = lua_toboolean(lua, -1);
+        lua_pop(lua, 1);
         lua_pop(lua, 1);
     }
     screen.actions = actions;

@@ -6,11 +6,12 @@
 /* Ordinary C at the Android/JNI ABI boundary. Application state and musical
  * decisions belong to the runtime provider, never to these transport records. */
 typedef struct Platform Platform;
-typedef struct { const char *identifier, *label; } UiAction;
+typedef struct { const char *identifier, *label; int new_row; } UiAction;
 typedef struct { int beginning, ending; } UiSpan; /* UTF-16 code units */
 typedef struct {
     const char *title, *notice, *body, *edit_title;
-    int editable, text_size, keep_screen_on;
+    const char *active, *title_hint, *body_hint;
+    int editable, text_size, keep_screen_on, title_only, separate_panel;
     const UiAction *actions;
     size_t action_count;
     size_t fixed_action_count;

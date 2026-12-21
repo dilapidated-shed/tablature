@@ -173,7 +173,9 @@ local function new(platform)
   local draft_title,draft_body,editing_id="","",nil
   local download_serial,pending_download=0,nil
   local selected_chord,variation=nil,1
-  local chord_list_song,chord_list_open=nil,false
+  -- Reader panels are temporary. Their buttons never belong to the chart's
+  -- scrolling content or to the saved reader session.
+  local panel,return_mode=nil,nil
   -- Render results are owned by checked Idriç; this only caches their transport.
   local cached_chart=nil
   local presentation_ready=false
@@ -348,46 +350,74 @@ local function new(platform)
     dictionaries[state.instrument]=entries
     return entries
   end
-  local function add(actions,id,label) actions[#actions+1]={id=id,label=label} end
+  local function add(actions,id,label,new_row)
+    actions[#actions+1]={id=id,label=label,new_row=new_row}
+  end
+  -- Keep a short row together even if a conditional action is absent.
+  local function row(actions,...)
+    for index=1,select("#",...),2 do
+      local id,label=select(index,...)
+      add(actions,id,label,index == 1)
+    end
+  end
+  local function reader_controls(model,song)
+    local actions=model.actions
+    local count=#cached_chart.chords
+    row(actions,"library","Songs","down","− semitone","up","+ semitone")
+    row(actions,"scroll",scrolling and "Pause" or "Auto scroll","slower","Slower","faster","Faster")
+    row(actions,"chord-changes","Changes ("..count..")","key-menu","Key & capo","song-menu","Song menu")
+    model.fixed_actions=#actions
+    model.active=panel
+    model.separate_panel=true
+    if panel == "chord-changes" then
+      for _,spelling in ipairs(cached_chart.chords) do add(actions,"chord:"..spelling,spelling) end
+      if count == 0 then model.notice=model.notice.."\nNo chords found in this chart." end
+    elseif panel == "key-menu" then
+      row(actions,"capo-down","Capo −","capo-up","Capo +")
+      row(actions,"written-key","Transpose by key","display-key","Prefer key spellings")
+      if state.display_key then row(actions,"clear-display-key","Original spellings") end
+    elseif panel == "song-menu" then
+      row(actions,"edit","Edit","share","Share","export","Save file")
+      if platform.application_request then
+        row(actions,"clean-up","Clean up")
+        if song.original_source ~= nil and song.original_source ~= song.source then
+          add(actions,"revert-original","Revert original")
+        end
+      end
+      row(actions,"setlists","Setlists","settings","Settings")
+      if platform.application_request then row(actions,"delete-song","Delete song") end
+    end
+  end
   local function present()
     presentation_ready=false
     local model={title="ChordReader",notice=notice,body="",size=state.size,actions={}}
     local actions=model.actions
     if locked then model.body=notice; platform.present(model); return end
-    add(actions,"library","Songs"); add(actions,"setlists","Setlists"); add(actions,"settings","Settings")
+    if mode == "library" or mode == "setlists" or mode == "settings" or mode == "setlist" then
+      row(actions,"library","Songs","setlists","Setlists","settings","Settings")
+      model.active=mode == "setlist" and "setlists" or mode
+      model.fixed_actions=#actions
+      if selected_song() then row(actions,"back-reader","Resume song") end
+    end
     if mode == "library" then
-      add(actions,"new","New song"); add(actions,"import","Import / Search")
+      model.title="Songs"
+      row(actions,"new","New song","import","Import / Search")
+      model.fixed_actions=#actions
       model.body=#state.songs == 0 and "No songs saved. Create a song or import a plain-text chart." or ""
-      for _,song in ipairs(state.songs) do add(actions,"open:"..song.id,song.title) end
+      for _,song in ipairs(state.songs) do row(actions,"open:"..song.id,song.title) end
     elseif mode == "reader" then
       local song=selected_song()
       if not song then mode="library"; return present() end
       model.keep_screen_on=true
-      if chord_list_song ~= song.id then chord_list_song=song.id; chord_list_open=false end
       model.title=song.title
-      model.notice=notice..string.format("\nTranspose %+d   Capo %d   Speed %d px/s",shift,capo,state.speed)
+      model.notice=(notice ~= "" and notice.."\n" or "")..
+        string.format("Transpose %+d   Capo %d   Speed %d px/s",shift,capo,state.speed)
       if state.key_interval and state.key_interval.source_key then
         model.notice=model.notice.."\n"..music.print_key(state.key_interval.source_key).." → "..
           music.print_key(state.key_interval.destination_key)
       end
       if state.display_key then
-        model.notice=model.notice.."\nPreferred roots: "..music.print_key(state.display_key)..
-          " (original source retained)"
-      end
-      add(actions,"scroll",scrolling and "Pause" or "Auto scroll"); add(actions,"slower","Slower"); add(actions,"faster","Faster")
-      add(actions,"down","− semitone"); add(actions,"up","+ semitone"); add(actions,"edit","Edit")
-      model.fixed_actions=#actions
-      add(actions,"written-key","Transpose by key")
-      add(actions,"display-key","Prefer key spellings")
-      if state.display_key then add(actions,"clear-display-key","Original spellings") end
-      add(actions,"capo-down","Capo −"); add(actions,"capo-up","Capo +"); add(actions,"share","Share")
-      add(actions,"export","Save file")
-      if platform.application_request then
-        add(actions,"clean-up","Clean up")
-        if song.original_source ~= nil and song.original_source ~= song.source then
-          add(actions,"revert-original","Revert original")
-        end
-        add(actions,"delete-song","Delete song")
+        model.notice=model.notice.."\nPreferred roots: "..music.print_key(state.display_key)
       end
       -- These are the exact reader_text dependencies: selected source, chromatic
       -- shift, capo, written interval and optional display key. Size, speed,
@@ -437,57 +467,67 @@ local function new(platform)
       end
       model.body=cached_chart.body
       model.spans=cached_chart.spans
-      add(actions,"chord-changes",(chord_list_open and "Hide chord changes (" or "Chord changes (")..
-        #cached_chart.chords..")")
-      if chord_list_open then
-        for _,spelling in ipairs(cached_chart.chords) do add(actions,"chord:"..spelling,spelling) end
-      end
+      reader_controls(model,song)
     elseif mode == "edit" or mode == "import" or mode == "setlist-edit" or mode == "custom" or mode == "written-key" or mode == "display-key" then
       model.editable=true; model.edit_title=draft_title; model.body=draft_body
-      model.title=mode == "display-key" and "Display key above (e.g. D major); original chart unchanged" or
-        mode == "written-key" and "Source key above; destination key below (e.g. A minor)" or
+      model.title=mode == "display-key" and "Preferred key spelling" or
+        mode == "written-key" and "Transpose by key" or
         mode == "setlist-edit" and "Setlist: one song title per line" or
-        mode == "custom" and "Fingering: x or fret, separated by spaces" or "Song title and chart text / URL"
-      add(actions,"save","Save"); add(actions,"cancel","Cancel")
+        mode == "custom" and "Custom fingering" or mode == "import" and "Import / Search" or
+        editing_id and "Edit song" or "New song"
+      model.title_hint=mode == "display-key" and "Key (e.g. D major)" or
+        mode == "written-key" and "From (e.g. A minor)" or mode == "custom" and "Chord" or
+        mode == "setlist-edit" and "Setlist name" or mode == "import" and "Song title or search words" or "Song title"
+      model.body_hint=mode == "written-key" and "To (e.g. B minor)" or
+        mode == "custom" and "Enter x or a fret for each string, separated by spaces" or
+        mode == "setlist-edit" and "One song title per line" or
+        mode == "import" and "Paste a chart or HTTPS link" or "Chart text"
+      model.title_only=mode == "display-key"
+      row(actions,"save","Save","cancel","Cancel")
+      model.fixed_actions=#actions
       if mode == "import" then
-        add(actions,"fetch","Import URL"); add(actions,"search-web","Search web"); add(actions,"as-setlist","Import .pl setlist")
-        add(actions,"choose-file","Choose file")
+        row(actions,"search-web","Search web","fetch","Import URL","choose-file","Choose file")
+        row(actions,"as-setlist","Import .pl setlist")
         if platform.application_request then
           add(actions,"auto-cleanup","Automatic cleanup: "..(state.auto_cleanup and "On" or "Off"))
         end
       end
     elseif mode == "setlists" then
-      add(actions,"new-setlist","New setlist")
-      for index,list in ipairs(state.setlists) do add(actions,"setlist:"..index,list.name) end
+      model.title="Setlists"
+      row(actions,"new-setlist","New setlist")
+      model.fixed_actions=#actions
+      for index,list in ipairs(state.setlists) do row(actions,"setlist:"..index,list.name) end
       model.body=#state.setlists == 0 and "No setlists saved." or ""
     elseif mode == "setlist" then
       local list=state.setlists[current_setlist]
       if not list then mode="setlists"; return present() end
-      model.title=list.name; add(actions,"edit-setlist","Edit setlist"); add(actions,"share-setlist","Share .pl")
-      add(actions,"export-setlist","Save .pl file")
-      if platform.application_request then add(actions,"delete-setlist","Delete setlist") end
-      for _,id in ipairs(list.ids) do local song=song_by_id(id); if song then add(actions,"open:"..id,song.title) end end
+      model.title=list.name
+      row(actions,"edit-setlist","Edit setlist","share-setlist","Share .pl","export-setlist","Save .pl file")
+      if platform.application_request then row(actions,"delete-setlist","Delete setlist") end
+      for _,id in ipairs(list.ids) do local song=song_by_id(id); if song then row(actions,"open:"..id,song.title) end end
     elseif mode == "confirm-delete-song" then
       local song=song_by_id(pending_song_delete)
       if not song then mode="library"; return present() end
       model.title="Delete song"
       model.body="Delete this song from the songbook and remove its setlist entries?\n\n"..song.title
-      add(actions,"confirm-delete-song","Delete"); add(actions,"cancel-delete-song","Cancel")
+      row(actions,"cancel-delete-song","Cancel","confirm-delete-song","Delete")
     elseif mode == "confirm-delete-setlist" then
       model.title="Delete setlist"
       model.body="Delete this setlist? Its songs will stay saved.\n\n"..assert(pending_setlist_delete_name)
-      add(actions,"confirm-delete-setlist","Delete"); add(actions,"cancel-delete-setlist","Cancel")
+      row(actions,"cancel-delete-setlist","Cancel","confirm-delete-setlist","Delete")
     elseif mode == "settings" then
+      model.title="Settings"
       model.body=string.format("Text size: %d\nScroll speed: %d px/s\nInstrument: %s\nHand: %s\n\nOriginal ChordReader resources and GPLv3+ attribution are retained.",state.size,state.speed,state.instrument,left_handed and "left" or "right")
-      add(actions,"font-down","Smaller text"); add(actions,"font-up","Larger text"); add(actions,"instrument",state.instrument)
-      add(actions,"slower","Slower scroll"); add(actions,"faster","Faster scroll"); add(actions,"hand","Left / right hand")
+      row(actions,"font-down","Smaller text","font-up","Larger text")
+      row(actions,"slower","Slower scroll","faster","Faster scroll")
+      row(actions,"instrument",state.instrument,"hand",left_handed and "Left-handed" or "Right-handed")
       if platform.application_request then
-        add(actions,"auto-cleanup","Automatic cleanup: "..(state.auto_cleanup and "On" or "Off"))
+        row(actions,"auto-cleanup","Automatic cleanup: "..(state.auto_cleanup and "On" or "Off"))
       end
     elseif mode == "diagram" then
       model.title=selected_chord.." — "..state.instrument
-      add(actions,"back-reader","Back to song"); add(actions,"previous-variation","Previous"); add(actions,"next-variation","Next")
-      add(actions,"instrument",state.instrument); add(actions,"custom","Custom fingering")
+      row(actions,"back-reader","Back to song","previous-variation","Previous","next-variation","Next")
+      row(actions,"instrument",state.instrument,"custom","Custom fingering")
       local variants=(custom[state.instrument] or {})[selected_chord] or
         dictionary()[music.fingering_lookup_key(assert(music.parse(selected_chord)))] or {}
       if #variants > 0 then
@@ -506,6 +546,10 @@ local function new(platform)
   end
   local function start_edit(target,title,body,id)
     pending_download=nil
+    if mode == "reader" or mode == "diagram" or mode == "library" or mode == "settings" or
+        mode == "setlists" or mode == "setlist" then
+      return_mode=mode
+    end
     scrolling=false; mode=target; draft_title=title or ""; draft_body=body or ""; editing_id=id
   end
   local function start_download()
@@ -544,7 +588,9 @@ local function new(platform)
       (mode == "edit" or mode == "import" or mode == "setlist-edit" or mode == "custom" or mode == "written-key" or mode == "display-key") then
       draft_title=title; draft_body=body
     end
-    if id == "library" or id == "setlists" or id == "settings" then mode=id; scrolling=false; pending_download=nil
+    if mode == "reader" and (id == "chord-changes" or id == "key-menu" or id == "song-menu") then
+      if panel == id then panel=nil else panel=id end
+    elseif id == "library" or id == "setlists" or id == "settings" then mode=id; scrolling=false; pending_download=nil
     elseif id == "new" or id == "import" then start_edit(id == "new" and "edit" or "import")
     elseif id:sub(1,5) == "open:" then
       if platform.application_request then
@@ -556,8 +602,8 @@ local function new(platform)
         if mode == "import" and https_url(body) then start_download() end
       else notice="Import requires valid UTF-8 text without NUL bytes" end
     elseif id == "edit" then local song=assert(selected_song()); start_edit("edit",song.title,song.source,song.id)
-    elseif id == "chord-changes" and mode == "reader" then chord_list_open=not chord_list_open
     elseif (id == "clean-up" or id == "revert-original") and mode == "reader" then
+      panel=nil
       local before=assert(selected_song()).source
       if transition(id) then
         scrolling=false
@@ -572,9 +618,13 @@ local function new(platform)
     elseif id == "display-key" then
       start_edit("display-key",state.display_key and music.print_key(state.display_key) or "","")
     elseif id == "clear-display-key" then
+      panel=nil
       if platform.application_request then transition("clear-display-key")
       else state.display_key=nil end
-    elseif id == "cancel" then pending_download=nil; mode=selected and "reader" or "library"
+    elseif id == "cancel" then
+      pending_download=nil
+      mode=return_mode or (selected and "reader" or "library")
+      return_mode=nil
     elseif id == "as-setlist" then mode="setlist-edit"
     elseif id == "save" then
       if draft_title == "" then notice="Enter a title first"
@@ -670,7 +720,7 @@ local function new(platform)
       elseif id == "down" then shift=shift-1; state.key_interval=nil
       elseif id == "capo-up" then capo=capo+1
       else capo=math.max(0,capo-1) end
-    elseif id == "scroll" then scrolling=not scrolling; scroll=viewport_position()
+    elseif id == "scroll" then panel=nil; scrolling=not scrolling; scroll=viewport_position()
     elseif id == "slower" or id == "faster" then
       local speed=math.max(0,state.speed+(id == "slower" and -4 or 4))
       if platform.application_request then transition("speed",tostring(speed)) else state.speed=speed end
@@ -745,6 +795,7 @@ local function new(platform)
       if not save() then presentation_ready=false end
       return
     end
+    if mode ~= "reader" then panel=nil end
     local saved=save()
     -- Initial resume still admits the restored snapshot, and failed rendering
     -- still retries. An unchanged, complete screen needs no second View tree.

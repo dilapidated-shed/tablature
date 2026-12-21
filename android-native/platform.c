@@ -155,6 +155,38 @@ static void set_text(JNIEnv *env, jobject object, const char *text) {
     (*env)->CallVoidMethod(env, object, method(env, object, "setTextColor", "(I)V"), (jint)CHARCOAL_TEXT);
     (*env)->DeleteLocalRef(env, value);
 }
+static void set_hint(JNIEnv *env, jobject entry, const char *hint) {
+    jstring text = android_text(env, hint);
+    (*env)->CallVoidMethod(env, entry, method(env, entry, "setHint", "(Ljava/lang/CharSequence;)V"), text);
+    (*env)->DeleteLocalRef(env, text);
+}
+/* Use the reader hierarchy from the blue/charcoal candidate. Preserve native
+ * press feedback and target sizes. Background tint is available from API 21. */
+static void style_button(Platform *platform, jobject button, const UiScreen *screen, const char *id) {
+    JNIEnv *env = platform->activity->env;
+    int selected = !strcmp(id, screen->active);
+    int primary = screen->separate_panel
+        ? (!strcmp(id, "library") || !strcmp(id, "scroll") || !strcmp(id, "down") || !strcmp(id, "up"))
+        : (selected || !strcmp(id, "save") || !strcmp(id, "back-reader"));
+    int destructive = !strncmp(id, "delete-", 7) || !strncmp(id, "confirm-delete-", 15);
+    jint background = primary ? (jint)0xff215da2 : selected ? (jint)0xff415269 : (jint)0xff303236;
+    jint foreground = destructive ? (jint)CHARCOAL_ERROR :
+        (primary || selected) ? (jint)0xffffffff : (jint)0xffd0d2d5;
+    if (selected) (*env)->CallVoidMethod(env, button, method(env, button, "setSelected", "(Z)V"), JNI_TRUE);
+    if (platform->activity->sdkVersion >= 21) {
+        jclass colors = (*env)->FindClass(env, "android/content/res/ColorStateList");
+        jobject tint = (*env)->CallStaticObjectMethod(env, colors,
+            (*env)->GetStaticMethodID(env, colors, "valueOf", "(I)Landroid/content/res/ColorStateList;"),
+            background);
+        (*env)->CallVoidMethod(env, button, method(env, button, "setBackgroundTintList",
+            "(Landroid/content/res/ColorStateList;)V"), tint);
+        (*env)->DeleteLocalRef(env, tint);
+        (*env)->DeleteLocalRef(env, colors);
+    } else {
+        (*env)->CallVoidMethod(env, button, method(env, button, "setBackgroundColor", "(I)V"), background);
+    }
+    (*env)->CallVoidMethod(env, button, method(env, button, "setTextColor", "(I)V"), foreground);
+}
 static char *entry_text(JNIEnv *env, jobject object) {
     if (!object) return strdup("");
     jobject editable = (*env)->CallObjectMethod(env, object,
@@ -244,11 +276,11 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     platform->scroll_observed = 0;
     JNIEnv *env = platform->activity->env;
     (*env)->PushLocalFrame(env, 64);
-    if (!screen->editable && platform->body_entry) {
+    if (!screen->editable && platform->title_entry) {
         /* Dismiss the form's keyboard while its window token is still attached.
          * Replacing the EditText alone can leave the reader's viewport covered. */
-        jobject token = (*env)->CallObjectMethod(env, platform->body_entry,
-            method(env, platform->body_entry, "getWindowToken", "()Landroid/os/IBinder;"));
+        jobject token = (*env)->CallObjectMethod(env, platform->title_entry,
+            method(env, platform->title_entry, "getWindowToken", "()Landroid/os/IBinder;"));
         jobject input = (*env)->CallObjectMethod(env, platform->activity->clazz,
             method(env, platform->activity->clazz, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"),
             android_text(env, "input_method"));
@@ -263,7 +295,7 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     if (screen->keep_screen_on)
         (*env)->CallVoidMethod(env, root, method(env, root, "setKeepScreenOn", "(Z)V"), JNI_TRUE);
     (*env)->CallVoidMethod(env, root, method(env, root, "setBackgroundColor", "(I)V"), (jint)CHARCOAL_BACKGROUND);
-    if (screen->fixed_action_count) {
+    if (screen->fixed_action_count && !screen->editable) {
         /* A selectable chart is focusable in touch mode. Give the reader root
          * initial focus so ScrollView does not scroll to that child and replace
          * the saved viewport while Android is attaching the window. */
@@ -274,6 +306,8 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     (*env)->CallVoidMethod(env, root, method(env, root, "setFitsSystemWindows", "(Z)V"), JNI_TRUE);
     jobject heading = view(platform, "android/widget/TextView");
     set_text(env, heading, screen->title);
+    if (screen->separate_panel)
+        (*env)->CallVoidMethod(env, heading, method(env, heading, "setMaxLines", "(I)V"), 2);
     (*env)->CallVoidMethod(env, heading, method(env, heading, "setTextSize", "(F)V"), 22.0f);
     add(env, root, heading, -1, -2);
     if (screen->notice && *screen->notice) {
@@ -284,21 +318,31 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     jobject scroll = view(platform, "android/widget/ScrollView");
     jobject content = view(platform, "android/widget/LinearLayout");
     (*env)->CallVoidMethod(env, content, method(env, content, "setOrientation", "(I)V"), 1);
+    /* A menu must open at its first row even halfway down a song. Only the
+     * chart ScrollView is ever sampled for saved position or autoscroll. */
+    jobject extra = content;
     jobject row = NULL;
+    int columns = 0;
     for (size_t index = 0; index < screen->action_count; ++index) {
-        jobject action_parent = index < screen->fixed_action_count ? root : content;
-        size_t group_index = index < screen->fixed_action_count ? index : index - screen->fixed_action_count;
-        if (group_index % 3 == 0) {
+        if (index == screen->fixed_action_count && screen->separate_panel) {
+            jobject panel = view(platform, "android/widget/ScrollView");
+            extra = view(platform, "android/widget/LinearLayout");
+            (*env)->CallVoidMethod(env, extra, method(env, extra, "setOrientation", "(I)V"), 1);
+            (*env)->CallVoidMethod(env, panel, method(env, panel, "addView", "(Landroid/view/View;)V"), extra);
+            add(env, root, panel, -1, -2);
+        }
+        if (!row || index == screen->fixed_action_count || columns == 3 || screen->actions[index].new_row) {
+            if (row) (*env)->DeleteLocalRef(env, row);
+            jobject action_parent = index < screen->fixed_action_count ? root : extra;
             row = view(platform, "android/widget/LinearLayout");
             add(env, action_parent, row, -1, -2);
-            (*env)->DeleteLocalRef(env, row);
-            row = (*env)->CallObjectMethod(env, action_parent,
-                method(env, action_parent, "getChildAt", "(I)Landroid/view/View;"),
-                (*env)->CallIntMethod(env, action_parent, method(env, action_parent, "getChildCount", "()I")) - 1);
+            columns = 0;
         }
+        ++columns;
         jobject button = view(platform, "android/widget/Button");
         (*env)->CallVoidMethod(env, button, method(env, button, "setAllCaps", "(Z)V"), JNI_FALSE);
         set_text(env, button, screen->actions[index].label);
+        style_button(platform, button, screen, screen->actions[index].identifier);
         jstring tag = android_text(env, screen->actions[index].identifier);
         (*env)->CallVoidMethod(env, button, method(env, button, "setContentDescription",
             "(Ljava/lang/CharSequence;)V"), tag);
@@ -308,12 +352,12 @@ void platform_present(Platform *platform, const UiScreen *screen) {
         add_equal_button(env, row, button);
         (*env)->DeleteLocalRef(env, tag);
         (*env)->DeleteLocalRef(env, button);
-        if (group_index % 3 == 2 || index + 1 == screen->fixed_action_count ||
-                index + 1 == screen->action_count) (*env)->DeleteLocalRef(env, row);
     }
+    if (row) (*env)->DeleteLocalRef(env, row);
     if (screen->editable) {
         jobject title = view(platform, "android/widget/EditText");
         set_text(env, title, screen->edit_title);
+        set_hint(env, title, screen->title_hint);
         (*env)->CallVoidMethod(env, title, method(env, title, "setSingleLine", "(Z)V"), JNI_TRUE);
         add(env, content, title, -1, -2);
         keep(env, &platform->title_entry, title);
@@ -329,7 +373,10 @@ void platform_present(Platform *platform, const UiScreen *screen) {
     jobject monospace = (*env)->GetStaticObjectField(env, typeface_type,
         (*env)->GetStaticFieldID(env, typeface_type, "MONOSPACE", "Landroid/graphics/Typeface;"));
     (*env)->CallVoidMethod(env, body, method(env, body, "setTypeface", "(Landroid/graphics/Typeface;)V"), monospace);
-    if (screen->editable) keep(env, &platform->body_entry, body);
+    if (screen->editable) {
+        set_hint(env, body, screen->body_hint);
+        if (!screen->title_only) keep(env, &platform->body_entry, body);
+    }
     else {
         (*env)->CallVoidMethod(env, body, method(env, body, "setTextIsSelectable", "(Z)V"), JNI_TRUE);
         if (screen->span_count) {
@@ -348,13 +395,13 @@ void platform_present(Platform *platform, const UiScreen *screen) {
             (*env)->CallVoidMethod(env, body, method(env, body, "setText", "(Ljava/lang/CharSequence;)V"), styled);
         }
     }
-    add(env, content, body, -1, -2);
+    if (!screen->title_only) add(env, content, body, -1, -2);
     (*env)->CallVoidMethod(env, scroll, method(env, scroll, "addView", "(Landroid/view/View;)V"), content);
     add(env, root, scroll, -1, -1);
     keep(env, &platform->scroll_view, scroll);
     (*env)->CallVoidMethod(env, platform->activity->clazz,
         method(env, platform->activity->clazz, "setContentView", "(Landroid/view/View;)V"), root);
-    if (screen->fixed_action_count)
+    if (screen->fixed_action_count && !screen->editable)
         (*env)->CallBooleanMethod(env, root, method(env, root, "requestFocus", "()Z"));
     report(env, "present platform Views");
     __android_log_print(ANDROID_LOG_INFO, "ChordReader",
