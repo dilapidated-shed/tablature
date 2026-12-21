@@ -173,6 +173,10 @@ local function new(platform)
   local opening
   local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local raw=platform.read("library.txt")
+  local function creating()
+    return not raw and work and platform.stage_library ~= nil
+  end
+  local initializing=false
   -- A decoded external or startup snapshot is checked once before short-circuiting.
   local raw_checked=false
   local checked_transition=nil
@@ -370,8 +374,9 @@ local function new(platform)
     navigation={staged=bytes,latest=bytes}
     return true
   end
+  local still_empty
   local function save()
-    if locked or opening or saving or writing then return false end
+    if locked or opening or saving or writing or initializing then return false end
     capture_session()
     local encoded=snapshot()
     if not allow_navigation or encoded == raw then cancel_navigation() end
@@ -384,6 +389,9 @@ local function new(platform)
       if checked:sub(1,1) ~= "1" then notice=checked:sub(2); return false end
       if compact then
         if checked:sub(2) ~= compact then notice="Reader settings changed during validation"; return false end
+      elseif creating() and checked:sub(2) ~= encoded then
+        notice="Could not verify the first songbook. Nothing was saved."
+        return false
       else
         encoded=checked:sub(2)
         if encoded == snapshot() then admit() end
@@ -391,6 +399,7 @@ local function new(platform)
     end
     if encoded == raw then raw_checked=true; return true end
     if allow_navigation and raw_checked and queue_navigation(encoded) then return true end
+    if creating() and not still_empty() then return false end
     if not platform.write("library.txt",encoded) then notice="Saving failed; existing data was retained"; return false end
     raw=encoded
     raw_checked=true
@@ -770,12 +779,52 @@ local function new(platform)
   -- A staged file is private, and only the UI thread can make it current.
   -- A cancelled, refused or stale job cannot install its candidate in memory.
   local function commit(bytes,expected,done)
-    if raw ~= expected or platform.read("library.txt") ~= expected then
+    local readable,latest=pcall(platform.read,"library.txt")
+    if raw ~= expected or not readable or latest ~= expected then
       done(false,"The songbook changed. Reopen it before saving.")
     elseif bytes == raw then done(true)
     elseif platform.stage_library(bytes) then
       writing={bytes=bytes,done=done}
     else done(false,"Saving failed. Your previous songs were kept.") end
+  end
+  -- An absent file has no restored state to admit. Keep New and Import
+  -- usable while checking and staging the initial defaults. An intervening
+  -- event owns its own session and must never inherit this write.
+  still_empty=function()
+    if locked then return false end
+    local readable,latest=pcall(platform.read,"library.txt")
+    if readable and latest == nil then return true end
+    locked=true
+    notice="The songbook changed or could not be read. Reopen the app. Your files were left untouched."
+    present()
+    return false
+  end
+  local function initial_save()
+    capture_session()
+    local bytes=encode(state)
+    local function failed(problem)
+      if not still_empty() then return end
+      notice=problem
+      -- New keystrokes may exist only in the Android editor. A failed
+      -- background save of navigation must not replace those controls.
+      if mode=="library" then present() end
+    end
+    initializing=true
+    work.start(function(submit)
+      return submit("v"..bytes) == "1"..bytes
+    end,function(ok,accepted)
+      if not ok or not accepted then
+        initializing=false
+        return failed("Could not check the initial songbook. Nothing was saved.")
+      end
+      commit(bytes,nil,function(saved,problem)
+        initializing=false
+        if saved then
+          raw,raw_checked=bytes,true
+          admit()
+        else failed(problem) end
+      end)
+    end)
   end
   local function save_draft(kind,first,second,third)
     cancel_navigation()
@@ -899,6 +948,13 @@ local function new(platform)
   local function event(id,title,body)
     if locked then return end
     if opening then return browse(id,title,body) end
+    if initializing then
+      if id == "resume" or id == "suspend" then return end
+      cancel_save()
+      initializing=false
+    end
+    -- A share intent can arrive between onCreate and the first onResume.
+    if creating() and not still_empty() then return end
     if saving then
       if id == "cancel" then cancel_save(); present(); return end
       if id == "incoming" then cancel_save() else return end
@@ -1203,6 +1259,10 @@ local function new(platform)
     elseif id == "custom" then start_edit("custom",selected_chord,"")
     elseif id == "back-reader" then mode="reader"
     elseif id == "resume" then
+      if creating() then
+        presentation_ready=resume_ready
+        return initial_save()
+      end
       local latest=platform.read("library.txt")
       if latest ~= raw then cancel_navigation() end
       if latest ~= raw then resume_ready=false end
@@ -1227,11 +1287,16 @@ local function new(platform)
     elseif id == "suspend" then
       if scrolling then presentation_ready=false end
       scrolling=false
+      if creating() then return end
       if not save() then presentation_ready=false end
       return
     end
     if mode ~= "reader" then panel=nil end
     if mode ~= "import" then selection,pending_pick=nil,nil end
+    if creating() and (id == "new" or id == "import" or id == "incoming") then
+      present()
+      return initial_save()
+    end
     -- Keep admission, content mutations and lifecycle flushes synchronous
     -- here. Explicit draft/batch saves have their own cancellable path.
     allow_navigation=work and platform.stage_library and id ~= "resume" and
@@ -1271,7 +1336,7 @@ local function new(platform)
       if ready ~= nil then
         local current=writing
         writing=nil
-        local committed=platform.finish_library(ready)
+        local committed=platform.finish_library(ready and (not initializing or still_empty()))
         current.done(ready and committed,"Saving failed. Your previous songs were kept.")
       end
     end
@@ -1387,6 +1452,10 @@ local function new(platform)
       for _,args in ipairs(queued) do event(table.unpack(args)) end
     end)
   else present() end
-  return {event=event,tick=tick,stop=save,snapshot=snapshot}
+  local function stop()
+    if creating() then return false end
+    return save()
+  end
+  return {event=event,tick=tick,stop=stop,snapshot=snapshot}
 end
 return {new=new,encode=encode,decode=decode,online_chart=online_chart}

@@ -56,6 +56,18 @@ local function start(bytes)
       return checked(command)
     end,
   }
+  if not bytes then
+    platform.stage_library=function(data)
+      assert(not s.staged and not s.file)
+      s.staged=data
+      return true
+    end
+    platform.poll_library=function() return true end
+    platform.finish_library=function(publish)
+      local data=assert(s.staged); s.staged=nil
+      return publish and platform.write("library.txt",data)
+    end
+  end
   s.reader=app.new(platform)
   function s:has(id)
     for _,item in ipairs(self.model.actions) do if item.id==id then return true end end
@@ -76,6 +88,32 @@ local function start(bytes)
   s.reader.event("resume","","")
   return s
 end
+local fresh=start(nil)
+assert(fresh:has("import") and fresh:has("new") and not fresh.file and #fresh.sync==0)
+local expected=assert(fresh.pending):sub(2)
+fresh:step("v")
+assert(fresh.staged==expected and not fresh.file and fresh.views==1)
+fresh.reader.tick(20)
+assert(fresh.writes==1 and fresh.file==expected and #fresh.sync==0)
+local empty=start(fresh.file)
+assert(not empty:has("import") and #empty.sync==0 and empty.views==1)
+empty:step("v")
+assert(empty:has("import") and empty.writes==0 and empty.file==expected and #empty.requests==1)
+print("PASS\tFirst install stages checked defaults once. Saved empty library reopens with one check and no write.")
+for _,action in ipairs({"new","import","incoming"}) do
+  local early=start(nil)
+  early.reader.event(action,"Shared.txt","Am G")
+  assert(early.model.editable and #early.sync==0 and early.writes==0)
+  early:step("v") -- drain the abandoned default check
+  assert(not early.staged and not early.file)
+  early:step("v")
+  assert(early.staged and not early.file)
+  early.reader.tick(20)
+  assert(early.writes==1 and #early.sync==0 and early.model.editable)
+  local reopened=app.decode(early.file)
+  assert(#reopened.songs==0 and reopened.session.screen==(action=="new" and "editing_song" or "online_search"))
+end
+print("PASS\tFirst New, Import or incoming chart supersedes defaults without synchronous validation or a premature song save.")
 local small,large=fixture(2),fixture(56)
 assert(#small<32768 and #large>65536)
 for _,bytes in ipairs({small,large}) do
