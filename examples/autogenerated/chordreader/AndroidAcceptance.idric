@@ -112,6 +112,25 @@ click_matching target field description = do
 click : Target → Text → IO ()
 click target = click_matching target "content-desc"
 
+||| A successful tap can return while the editor is still saving. Require
+||| the destination control before probing disk or starting another action.
+saved_screen : Text → Text → Bool
+saved_screen expected xml =
+  isJust (button_position expected xml) && isNothing (button_position "save" xml) &&
+  not (isInfixOf "text=\"Changes…\"" xml || isInfixOf "Could not render chords." xml)
+
+wait_for_save : Target → Text → Nat → IO ()
+wait_for_save target expected Z = fail_check ("Save did not reach the expected control " ++ expected)
+wait_for_save target expected (S remaining) = do
+  xml ← ui target
+  if saved_screen expected xml then pure ()
+    else do sleep 1; wait_for_save target expected remaining
+
+save_and_wait : Target → Text → IO ()
+save_and_wait target expected = do
+  click target "save"
+  wait_for_save target expected 10
+
 exercise_scroll : Target → IO ()
 exercise_scroll target = do
   xml ← ui target
@@ -139,7 +158,7 @@ enter_written_keys target = do
       ignore (remote target ["input", "text", "A%sminor"])
       ignore (remote target ["input", "keyevent", "KEYCODE_TAB"])
       ignore (remote target ["input", "text", "B%sminor"])
-  click target "save"
+  save_and_wait target "up"
 
 finish_document_selection : Target → IO ()
 finish_document_selection target = do
@@ -166,10 +185,24 @@ package_name = "org.isomorphisms.chordreader.dev"
 activity_name : Text
 activity_name = package_name ++ "/org.isomorphisms.NativeViewActivity"
 
+||| The restored song has a Songs button before its reader controls are ready.
+||| Library, setlist and settings screens expose the navigation row instead.
+startup_controls : Text → Bool
+startup_controls xml =
+  isInfixOf ("package=\"" ++ package_name ++ "\"") xml &&
+  (saved_screen "up" xml || isJust (button_position "setlists" xml))
+
+wait_for_start : Target → Number → IO Text
+wait_for_start target Z = fail_check "Startup did not reach the reader or songbook controls"
+wait_for_start target (S remaining) = do
+  xml ← ui target
+  if startup_controls xml then pure xml
+    else do sleep 1; wait_for_start target remaining
+
 start_application : Target → IO ()
 start_application target = do
   ignore (remote target ["am", "start", "-n", activity_name])
-  wait_for_application target 5
+  ignore (wait_for_start target 10)
 
 stored : Target → IO ReaderState
 stored target = do
@@ -188,7 +221,7 @@ import_text target name source = do
     "-n", activity_name, "--es", "android.intent.extra.TITLE", name,
     "--es", "android.intent.extra.TEXT", source])
   sleep 2
-  click target "save"
+  save_and_wait target (if isSuffixOf ".pl" name then "new-setlist" else "up")
 
 find_song : Text → ReaderState → Maybe Song
 find_song title library = find (\song ⇒ song.document.title ≟ title) library.songs
@@ -202,6 +235,51 @@ swipe_chart target (left, top, right, bottom) toward_end = do
   let start : Integer = if toward_end then lower else upper
   let finish : Integer = if toward_end then upper else lower
   ignore (remote target ["input", "swipe", show x, show start, show x, show finish, "500"])
+
+panel_matches : Text → List Text → List Text → Bool
+panel_matches xml shown hidden =
+  all (\control ⇒ isJust (button_position control xml)) shown &&
+  all (\control ⇒ not (isInfixOf ("content-desc=\"" ++ control ++ "\"") xml)) hidden
+
+-- Use the scrolled reader after restoring the original key. No swipe back
+-- to the beginning of the song should be necessary to reach any panel.
+exercise_reader_menus : Target → IO ()
+exercise_reader_menus target = do
+  before ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  let tools = ["library", "scroll", "slower", "faster", "down", "up",
+               "chord-changes", "key-menu", "song-menu"]
+      key_controls = ["capo-down", "capo-up", "written-key", "display-key"]
+      song_controls = ["edit", "share", "export", "clean-up", "settings", "setlists", "delete-song"]
+      closed = key_controls ++ song_controls ++ ["chord:C"]
+  reader ← ui target
+  require "The scrolled reader exposes performance controls and collapses secondary actions"
+    (panel_matches reader tools closed)
+  click target "song-menu"
+  song ← ui target
+  require "The song menu exposes chart actions without capo or chord buttons"
+    (panel_matches song ["edit", "share", "export"] ("chord:C" :: key_controls))
+  capture_screen target "song-menu"
+  click target "key-menu"
+  keys ← ui target
+  require "The key and capo controls replace the song menu"
+    (panel_matches keys key_controls ("chord:C" :: song_controls))
+  capture_screen target "key-menu"
+  click target "chord-changes"
+  chords ← ui target
+  require "The checked chord buttons replace both other panels"
+    (panel_matches chords ["chord:C"] (key_controls ++ song_controls))
+  capture_screen target "chord-changes"
+  click target "chord-changes"
+  resuming ← ui target
+  require "Tapping the active menu again restores the reader controls"
+    (panel_matches resuming tools closed)
+  -- Force a fresh read of Android's laid-out chart offset on suspension.
+  ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
+  sleep 1
+  retained ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  require "Switching and closing panels preserves the scrolled chart and exact library bytes"
+    (retained ≟ before)
+  start_application target
 
 exercise_fixed_semitones : Target → IO ()
 exercise_fixed_semitones target = do
@@ -230,6 +308,7 @@ exercise_fixed_semitones target = do
       require "The fixed lower control restores the key and keeps the scrolled chart position"
         (restored.transpose_semitones ≟ before.transpose_semitones &&
          restored.scroll_position ≟ raised.scroll_position)
+      exercise_reader_menus target
     _ ⇒ fail_check "Reader viewport and both semitone controls must be visible before scrolling"
 
 ||| Check the *installed* Android screen, current checked state, and fresh app
@@ -239,6 +318,7 @@ exercise_key_spelling_view target nonce = do
   let title = "Key spelling " ++ nonce
   let chart = "Dmaj7 B7\nGbm7 Bm7\nEm7 Gb7\nA/D♭\n"
   import_text target (title ++ ".txt") chart
+  click target "key-menu"
   click target "display-key"
   form ← ui target
   case matching_position "class" "android.widget.EditText" form of
@@ -246,7 +326,7 @@ exercise_key_spelling_view target nonce = do
     Just (x, y) ⇒ do
       ignore (remote target ["input", "tap", show x, show y])
       ignore (remote target ["input", "text", "D%smajor"])
-  click target "save"
+  save_and_wait target "up"
   preferred ← ui target
   require "Real D-major spelling option displays F sharp for G-flat roots"
     (isInfixOf "F♯m7" preferred && isInfixOf "F♯7" preferred &&
@@ -259,6 +339,7 @@ exercise_key_spelling_view target nonce = do
   start_application target
   reopened ← ui target
   require "Key spelling persists on actual restart" (isInfixOf "F♯m7" reopened)
+  click target "key-menu"
   click target "clear-display-key"
   original ← ui target
   cleared ← stored target
@@ -279,7 +360,7 @@ exercise_legacy_setlist_edit target original = do
       ignore (remote target ["input", "tap", show x, show y])
       ignore (remote target ["input", "keyevent", "KEYCODE_MOVE_END"])
       ignore (remote target ["input", "text", "%sEdited"])
-  click target "save"
+  save_and_wait target "new-setlist"
   edited ← stored target
   require "Editing one identically named legacy setlist preserves both occurrences and their order"
     (case (original.setlists, edited.setlists) of
@@ -295,15 +376,18 @@ exercise_edit_and_share target upgraded = do
     Just song ⇒ pure song
   click target "library"
   click target ("open:" ++ retained.identifier)
+  click target "song-menu"
   click target "edit"
   form ← ui target
+  require "The editor exposes Save and Cancel without songbook navigation"
+    (panel_matches form ["save", "cancel"] ["library", "settings", "setlists"])
   case matching_position "class" "android.widget.EditText" form of
     Nothing ⇒ fail_check "Song title editor is not visible"
     Just (x, y) ⇒ do
       ignore (remote target ["input", "tap", show x, show y])
       ignore (remote target ["input", "keyevent", "KEYCODE_MOVE_END"])
       ignore (remote target ["input", "text", "%sEdited"])
-  click target "save"
+  save_and_wait target "up"
   edited ← stored target
   require "Real editor replaces the existing song and preserves Unicode chart bytes"
     (maybe False (\song ⇒ song.identifier ≟ retained.identifier &&
@@ -314,6 +398,7 @@ exercise_edit_and_share target upgraded = do
   require "Actual edited title and source reopen after process death"
     (maybe False (\song ⇒ song.identifier ≟ retained.identifier &&
       song.document.source ≟ retained.document.source) (find_song "Retained1001 Edited" reopened))
+  click target "song-menu"
   click target "share"
   activities ← remote target ["dumpsys", "activity", "activities"]
   let resumed = filter (\row ⇒ isInfixOf "mResumedActivity:" row ||
@@ -344,13 +429,18 @@ exercise_removal target nonce first_title original = do
   click target "library"
   click target ("open:" ++ disposable.identifier)
   before_cancel ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  click target "song-menu"
   click target "delete-song"
   confirmation ← ui target
   require "Song deletion names the selected chart before confirmation"
     (isInfixOf disposable_title confirmation && isInfixOf "confirm-delete-song" confirmation)
+  require "The confirmation keeps only the deletion decision in focus"
+    (panel_matches confirmation ["confirm-delete-song", "cancel-delete-song"]
+      ["library", "settings", "setlists", "song-menu", "key-menu"])
   click target "cancel-delete-song"
   after_cancel ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
   require "Cancelling song deletion preserves exact library bytes" (after_cancel ≟ before_cancel)
+  click target "song-menu"
   click target "delete-song"
   click target "confirm-delete-song"
   removed ← stored target
@@ -381,31 +471,258 @@ exercise_removal target nonce first_title original = do
 log_count : Text → Text → Number
 log_count marker log = length (filter (isInfixOf marker) (lines log))
 
+in_order : List (Text → Bool) → List Text → Bool
+in_order [] _ = True
+in_order _ [] = False
+in_order tests@(matches :: rest) (line :: later) =
+  in_order (if matches line then rest else tests) later
+
+successful : Text → Text → Bool
+successful marker line = isInfixOf marker line && elem "success=1" (words line)
+
+healthy_log : Text → Bool
+healthy_log log = not (any (\marker ⇒ isInfixOf marker log) ["success=0", "LUA_FAIL", "PLATFORM_FAIL"])
+
+||| Every chart in this timing trial contains chords. The raw source shown
+||| while recognition runs and the error display both lack checked spans.
+has_spans : Text → Bool
+has_spans line =
+  any (\field ⇒ isPrefixOf "spans=" field &&
+    maybe False (> 0) (parsePositive {a=Number} (pack (drop 6 (unpack field))))) (words line)
+
+checked_refresh : Text → Bool
+checked_refresh line =
+  isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+  elem "tree_reused=1" (words line) && elem "chart_reused=0" (words line) && has_spans line
+
+initial_view : Text → Bool
+initial_view line = isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+  elem "tree_reused=0" (words line) && elem "chart_reused=0" (words line) && elem "spans=0" (words line)
+
+||| The transition worker may return either side of the Save callback. Only
+||| the UI thread can accept it, write the library and open the new chart.
+||| Recognition can finish while the initial reader tree is being built.
 completed_save_since : Text → Text → Bool
 completed_save_since before current =
-  isPrefixOf before current &&
-  any (\line ⇒ isInfixOf "EVENT_LATENCY event=save " line && elem "success=1" (words line))
-      (lines (pack (drop (length (unpack before)) (unpack current))))
+  let fresh = pack (drop (length (unpack before)) (unpack current))
+      write_ok = successful "PRIVATE_WRITE file=library.txt "
+      rendered = successful "IDRIC_REQUEST code=j "
+      saved = successful "EVENT_LATENCY event=save "
+      entries = lines fresh
+  in isPrefixOf before current && healthy_log fresh &&
+     log_count "EVENT_LATENCY event=save " fresh ≟ 1 &&
+     log_count "IDRIC_REQUEST code=u " fresh ≟ 1 &&
+     in_order [successful "IDRIC_REQUEST code=u ", write_ok, rendered, checked_refresh] entries &&
+     in_order [initial_view, saved] entries &&
+     case dropWhile (\entry ⇒ not (saved entry)) entries of
+       [] ⇒ False
+       _ :: later ⇒ not (any (isInfixOf "EVENT_LATENCY event=") later) &&
+         length (filter (isInfixOf "PRIVATE_WRITE file=library.txt ") later) ≟ 1 &&
+         length (filter (isInfixOf "IDRIC_REQUEST code=c ") later) ≟ 1 &&
+         length (filter (isInfixOf "IDRIC_REQUEST code=j ") later) ≟ 1 &&
+         length (filter (isInfixOf "VIEW_PRESENT elapsed_ms=") later) ≟ 2 &&
+         in_order [write_ok, initial_view, rendered, checked_refresh] later &&
+         in_order [write_ok, successful "IDRIC_REQUEST code=c ", rendered] later
 
-wait_for_save_completion : Target → List Text → Text → Nat → IO Text
-wait_for_save_completion target arguments before Z = fail_check "Imported chart Save did not finish before the semitone trial"
-wait_for_save_completion target arguments before (S attempts) = do
+||| A worker can finish j before the tap callback returns. Its result can
+||| only be applied by a later main-thread tick, to the retained reader tree.
+completed_step : Text → Text → Text → Bool
+completed_step direction before current =
+  let fresh = pack (drop (length (unpack before)) (unpack current))
+      entries = lines fresh
+  in isPrefixOf before current && healthy_log fresh &&
+     log_count "EVENT_LATENCY event=" fresh ≟ 1 &&
+     log_count "VIEW_PRESENT elapsed_ms=" fresh ≟ 2 &&
+     log_count "IDRIC_REQUEST code=j " fresh ≟ 1 &&
+     in_order [successful "IDRIC_REQUEST code=u ", successful "IDRIC_REQUEST code=j ",
+               checked_refresh] entries &&
+     in_order [\line ⇒ isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+                  elem "tree_reused=1" (words line) && elem "chart_reused=1" (words line),
+               successful ("EVENT_LATENCY event=" ++ direction ++ " "), checked_refresh] entries
+
+wait_for_log : Target → List Text → (Text → Bool) → Text → Nat → IO Text
+wait_for_log target arguments ready problem Z = fail_check problem
+wait_for_log target arguments ready problem (S attempts) = do
   current ← remote target arguments
-  if completed_save_since before current then pure current
-    else do sleep 1; wait_for_save_completion target arguments before attempts
+  if ready current then pure current
+    else do sleep 1; wait_for_log target arguments ready problem attempts
 
-||| The input is already scoped to the newly started application process.
-||| These are synchronous work counts, not first-frame timing assertions.
-single_startup_view : Text → Bool
-single_startup_view log =
+||| Serialize this benchmark only. Its event durations measure synchronous
+||| callback time. The separate completion check covers the later View update.
+checked_steps : Target → List Text → Text → List Text → IO Text
+checked_steps target arguments before [] = pure before
+checked_steps target arguments before (direction :: rest) = do
+  click target direction
+  current ← wait_for_log target arguments (completed_step direction before)
+    ("Missing or interrupted checked chart update after " ++ direction) 10
+  checked_steps target arguments current rest
+
+||| logcat -v threadtime prints date, time, PID, TID, priority and tag.
+||| The Android main thread has TID equal to its process ID. Recognition
+||| can finish after the preview but before the startup callback returns.
+startup_thread : Text → Bool → Text → Bool
+startup_thread pid on_main line = case words line of
+  _ :: _ :: process :: thread :: "I" :: "ChordReader:" :: _ ⇒
+    process ≟ pid && maybe False (> 0) (parsePositive {a=Number} thread) &&
+    ((thread ≟ pid) ≟ on_main)
+  _ ⇒ False
+
+ready_reader : Text → Bool
+ready_reader line = isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
+  elem "tree_reused=1" (words line) && elem "chart_reused=1" (words line) &&
+  elem "actions=9" (words line) && has_spans line
+
+||| The small fixture needs one whole-library check. Observe the preview,
+||| checked chart and enabled controls separately from physical frames.
+single_startup_view : Text → Text → Bool
+single_startup_view pid log =
   log_count "IDRIC_REQUEST code=j " log ≟ 1 &&
   log_count "IDRIC_REQUEST code=v " log ≟ 1 &&
-  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 1 &&
+  log_count "IDRIC_APPLICATION_EXECUTED command=v" log ≟ 1 &&
+  log_count "VIEW_PRESENT elapsed_ms=" log ≟ 3 &&
   log_count "APPLICATION_STARTUP total_ms=" log ≟ 1 &&
-  log_count "EVENT_LATENCY event=resume " log ≟ 1 &&
+  log_count "EVENT_LATENCY event=" log ≟ 1 &&
   log_count "IDRIC_REQUEST code=b " log ≟ 0 &&
   log_count "IDRIC_REQUEST code=c " log ≟ 1 &&
-  not (isInfixOf "success=0" log)
+  log_count "PRIVATE_WRITE file=library.txt " log ≟ 0 &&
+  healthy_log log &&
+  in_order [\line ⇒ initial_view line && elem "actions=1" (words line),
+            isInfixOf "APPLICATION_STARTUP total_ms=", successful "EVENT_LATENCY event=resume ",
+            \line ⇒ checked_refresh line && elem "actions=1" (words line),
+            worker "v", polled, ready_reader] (lines log) &&
+  in_order [initial_view, worker "c", worker "j", checked_refresh] (lines log) &&
+  in_order [isInfixOf "APPLICATION_STARTUP total_ms=", worker "j"] (lines log)
+  where
+    worker : Text → Text → Bool
+    worker code line = successful ("IDRIC_REQUEST code=" ++ code ++ " ") line &&
+      startup_thread pid False line
+    polled : Text → Bool
+    polled line = isInfixOf "IDRIC_APPLICATION_EXECUTED command=v" line &&
+      startup_thread pid True line
+
+-- Accept the Activity buffer only. Exclude splash screens, task leashes,
+-- SurfaceViews and names that merely contain our package or component.
+fresh_layer : Text → Text → Maybe Text
+fresh_layer before current = do
+  guard (not (any (isPrefixOf "UNAVAILABLE") [before, current]))
+  guard (any (\name ⇒ isInfixOf "StatusBar" name || isInfixOf "NavigationBar" name)
+    (lines before))
+  [layer] ← pure (filter matches (map trim (lines current))) | _ ⇒ Nothing
+  guard (not (elem layer (map trim (lines before))))
+  pure layer
+  where
+    matches : Text → Bool
+    matches name = case forget (Data.Text.split (≟ '#') name) of
+      [component, serial] ⇒ elem component [activity_name, activity_name ++ "(BLAST)"] &&
+        serial /= "" && all isDigit (unpack serial)
+      _ ⇒ False
+
+-- FrameTracker dumps 127 completed slots in order after its refresh period.
+-- Require leading unused slots so the earliest sample hasn't been evicted.
+-- The second column is actualPresentTime. Never skip a pending first fence.
+first_present : Integer → Integer → Text → Maybe Integer
+first_present view_time tap_time raw = do
+  period :: slots ← pure (filter (/= "") (map trim (lines raw))) | _ ⇒ Nothing
+  refresh ← parsePositive {a=Integer} period
+  guard (refresh > 0 && length slots ≟ 127)
+  let empty = ["0", "0", "0"]
+      history = map words slots
+  guard (head' history ≟ Just empty)
+  first :: rest ← pure (dropWhile (≟ empty) history) | _ ⇒ Nothing
+  [_, actual, _] ← pure first | _ ⇒ Nothing
+  let valid = \row ⇒ length row ≟ 3 && row /= empty &&
+        all (\value ⇒ isJust (parsePositive {a=Integer} value)) row
+  guard (all valid (first :: rest))
+  presented ← parsePositive {a=Integer} actual
+  guard (presented >= view_time && presented < tap_time && presented > 0 &&
+    presented < 9223372036854775807)
+  pure presented
+
+-- Keep integer nanoseconds for the join with SurfaceFlinger. Logcat -v usec
+-- reports only six fractional digits and converts log times to monotonic.
+log_time : Text → Maybe Integer
+log_time entry = do
+  stamp ← head' (words entry)
+  [whole, fraction] ← pure (forget (Data.Text.split (≟ '.') stamp)) | _ ⇒ Nothing
+  guard (whole /= "" && length (unpack fraction) ≟ 6 && all isDigit (unpack (whole ++ fraction)))
+  micros ← parsePositive {a=Integer} (whole ++ fraction)
+  pure (micros × 1000)
+
+interaction_times : Text → Text → Text → Maybe (Integer, Integer, Integer, Integer)
+interaction_times pid nonce log = do
+  let entries = lines log
+      app = filter (\line ⇒ isPrefixOf [pid, pid, "I", "ChordReader:"] (drop 1 (words line))) entries
+      marker = \name ⇒ filter (\line ⇒ drop 3 (words line) ≟ ["I", "TablatureProbe:", nonce, name]) entries
+  [launch] ← pure (marker "launch") | _ ⇒ Nothing
+  [tap] ← pure (marker "tap") | _ ⇒ Nothing
+  [view] ← pure (filter initial_view app) | _ ⇒ Nothing
+  [resume, clicked] ← pure (filter (isInfixOf "EVENT_LATENCY event=") app) | _ ⇒ Nothing
+  guard (successful "EVENT_LATENCY event=resume " resume &&
+         successful "EVENT_LATENCY event=key-menu " clicked && healthy_log (unlines app))
+  began ← log_time launch
+  built ← log_time view
+  resumed ← log_time resume
+  sent ← log_time tap
+  completed ← log_time clicked
+  guard (began < built && built <= resumed && resumed < sent && sent < completed)
+  pure (began, built, sent, completed)
+
+marked : Target → Text → Text → List Text → IO ()
+marked target nonce name arguments =
+  ignore (device target ["shell", "-n",
+    escapeCmd ["log", "-p", "i", "-t", "TablatureProbe", nonce ++ " " ++ name] ++
+    " && " ++ escapeCmd arguments])
+
+-- Missing SurfaceFlinger support is an unknown measurement. Keep the raw
+-- diagnostic and continue testing the independent interaction.
+surface_stats : Target → List Text → IO Text
+surface_stats target arguments = do
+  (output, status) ← System.Escaped.run ["timeout", "10", target.adb, "-s", target.serial,
+    "shell", "-n", escapeCmd (["dumpsys", "SurfaceFlinger"] ++ arguments)]
+  pure (if status ≟ 0 then output else "UNAVAILABLE exit=" ++ show status ++ " " ++ trim output)
+
+observe_restoration : Target → Text → Text → Text → Text → IO ()
+observe_restoration target nonce pid previous_layers closed = do
+  let base = "android-startup-" ++ nonce
+  retain (base ++ "-closed.xml") closed
+  require "The restored reader has a closed key menu before the timed tap"
+    (panel_matches closed ["key-menu"] ["capo-down", "capo-up"])
+  Just (x, y) ← pure (button_position "key-menu" closed)
+    | Nothing ⇒ fail_check "Key menu has no visible target"
+  marked target nonce "tap" ["input", "tap", show x, show y]
+  current_layers ← surface_stats target ["--list"]
+  let selected = fresh_layer previous_layers current_layers
+  history ← case selected of
+    Just layer ⇒ surface_stats target ["--latency", layer]
+    Nothing ⇒ pure "UNAVAILABLE no unique fresh Activity layer"
+  retain (base ++ "-surface.log") ("BEFORE\n" ++ previous_layers ++ "\nAFTER\n" ++
+    current_layers ++ "\nLAYER\n" ++ fromMaybe "UNKNOWN" selected ++ "\nHISTORY\n" ++ history)
+  opened ← ui target
+  retain (base ++ "-opened.xml") opened
+  process_log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "--pid", pid]
+  retain (base ++ "-process.log") process_log
+  log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "-v", "monotonic",
+    "-v", "usec", "-s", "TablatureProbe:I", "ChordReader:I"]
+  retain (base ++ "-events.log") log
+  live ← remote target ["pidof", package_name]
+  require "The first tap opened the key controls in the restored process"
+    (trim live ≟ pid && isInfixOf ("package=\"" ++ package_name ++ "\"") opened &&
+     panel_matches opened ["key-menu", "capo-down", "capo-up"] ["edit", "share"])
+  Just (began, built, sent, completed) ← pure (interaction_times pid nonce log)
+    | Nothing ⇒ fail_check "Missing or ambiguous launch and first successful tap timestamps"
+  let frame = first_present built sent history
+      elapsed = maybe "UNKNOWN" (\stamp ⇒ show (stamp − began)) frame
+      receipt = "pid\t" ++ pid ++ "\nlaunch_monotonic_ns\t" ++ show began ++
+        "\nlaunch_to_first_view_call_end_ns\t" ++ show (built − began) ++
+        "\nlaunch_to_first_surface_present_ns\t" ++ elapsed ++
+        "\nlaunch_to_first_verified_key_menu_callback_ns\t" ++ show (completed − began) ++
+        "\ntap_command_to_callback_ns\t" ++ show (completed − sent) ++ "\n"
+  retain (base ++ ".tsv") receipt
+  putStrLn receipt
+  click target "key-menu"
+  restored ← ui target
+  require "The timing probe leaves the key menu closed"
+    (panel_matches restored ["key-menu"] ["capo-down", "capo-up"])
 
 -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
 -- ClipData for URI grants. Reuse the exact URI authorized by the genuine
@@ -444,28 +761,138 @@ self_test = do
     "<node content-desc=\"other\" bounds=\"[0,0][40,40]\"/><node content-desc=\"save\" bounds=\"[10,20][70,60]\"/>" ≟ Just (40, 40))
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
   require "Invisible bounds fail" (button_position "save" "<node content-desc=\"save\" bounds=\"[0,0][0,0]\"/>" ≟ Nothing)
-  let chart = "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
-      recognition = "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
-      validation = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
-      view = "VIEW_PRESENT elapsed_ms=1 actions=21 spans=5 text_bytes=100\n"
+  let reader = "<node content-desc=\"up\" bounds=\"[1,1][80,49]\"/>"
+      lists = "<node content-desc=\"new-setlist\" bounds=\"[1,1][80,49]\"/>"
+  require "Wait for the correct saved destination and completed chart"
+    (saved_screen "up" reader && saved_screen "new-setlist" lists &&
+     not (saved_screen "up" lists) &&
+     not (saved_screen "up" "<node text=\"Saving song\"/>") &&
+     not (saved_screen "up" (reader ++ "<node text=\"Changes…\"/>")) &&
+     not (saved_screen "up" (reader ++ "<node content-desc=\"save\" bounds=\"[1,50][80,99]\"/>")))
+  let keys = "<node content-desc=\"capo-up\" bounds=\"[1,1][80,49]\"/>"
+      stale = "<node content-desc=\"edit\" bounds=\"[1,50][80,98]\"/>"
+  require "A distinct reader panel is accepted" (panel_matches keys ["capo-up"] ["edit"])
+  require "A stale song action inside the key panel is rejected"
+    (not (panel_matches (keys ++ stale) ["capo-up"] ["edit"]))
+  require "An inaccessible reader panel action is rejected"
+    (not (panel_matches keys ["capo-up", "written-key"] ["edit"]))
+  let opening = "<node package=\"org.isomorphisms.chordreader.dev\" content-desc=\"library\" bounds=\"[1,1][80,49]\"/>"
+  require "Songs alone does not establish reader readiness"
+    (not (startup_controls opening) && startup_controls (opening ++ reader) &&
+     startup_controls (opening ++ "<node content-desc=\"setlists\" bounds=\"[1,1][80,49]\"/>"))
+  let background = "12-11 18:49:05.204  6013  6048 I ChordReader: "
+      foreground = "12-11 18:49:05.205  6013  6013 I ChordReader: "
+      chart = background ++ "IDRIC_REQUEST code=j elapsed_ms=4 success=1\n"
+      recognition = background ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n"
+      check = "IDRIC_REQUEST code=v elapsed_ms=1 success=1\n"
+      validation = background ++ check
+      poll = foreground ++ "IDRIC_APPLICATION_EXECUTED command=v\n"
+      preview = "VIEW_PRESENT elapsed_ms=1 actions=1 spans=0 tree_reused=0 chart_reused=0\n"
+      view = "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=1 chart_reused=0\n"
+      ready = "VIEW_PRESENT elapsed_ms=1 actions=9 spans=5 tree_reused=1 chart_reused=1\n"
       startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
-      good = recognition ++ chart ++ view ++ startup ++ validation ++ resumed
   let saved = "EVENT_LATENCY event=save elapsed_ms=1345 success=1\n"
-  require "A prior Save or a newly rendered chart cannot start the semitone trial"
-    (not (completed_save_since saved (saved ++ chart ++ view)))
-  require "Only the new successful Save completion starts the semitone trial"
-    (completed_save_since saved (saved ++ chart ++ view ++ saved) &&
-     not (completed_save_since saved (saved ++ "EVENT_LATENCY event=save elapsed_ms=1 success=0\n")))
-  require "One checked startup View is accepted" (single_startup_view good)
-  require "Duplicate startup presentation is rejected" (not (single_startup_view (good ++ view)))
-  require "Skipped startup admission is rejected"
-    (not (single_startup_view (recognition ++ chart ++ view ++ startup ++ resumed)))
-  require "Skipped source recognition is rejected"
-    (not (single_startup_view (chart ++ view ++ startup ++ validation ++ resumed)))
-  require "Repeated recognition is rejected"
-    (not (single_startup_view (good ++ "IDRIC_REQUEST code=c elapsed_ms=2 success=1\n")))
-  require "Failed startup work is rejected" (not (single_startup_view (good ++ "success=0\n")))
+      transition = "IDRIC_REQUEST code=u elapsed_ms=10 success=1\n"
+      write = "PRIVATE_WRITE file=library.txt bytes=123 elapsed_ms=1 success=1\n"
+      starting = preview ++ saved ++ transition
+      loaded = preview ++ recognition ++ chart ++ view
+      complete = starting ++ write ++ loaded
+  require "Save waits for its checked transition, durable write and checked chart in either worker order"
+    (completed_save_since saved (saved ++ complete) &&
+     completed_save_since "" (preview ++ transition ++ saved ++ write ++ recognition ++ preview ++ chart ++ view))
+  require "Earlier or interrupted work cannot start the semitone trial"
+    (not (completed_save_since complete (complete ++ loaded)) &&
+     not (completed_save_since "" (starting ++ resumed ++ write ++ loaded)) &&
+     not (completed_save_since "" (preview ++ transition ++ write ++ saved ++ loaded)) &&
+     not (completed_save_since "" (starting ++ write ++ preview ++ recognition ++ chart)) &&
+     not (completed_save_since "" (preview ++ transition ++
+       "EVENT_LATENCY event=save elapsed_ms=1 success=0\n" ++ write ++ loaded)))
+  require "Missing or failed writes and unchecked or misordered saves are rejected"
+    (not (completed_save_since "" (starting ++ loaded)) &&
+     not (completed_save_since "" (starting ++ "PRIVATE_WRITE file=library.txt bytes=123 elapsed_ms=1 success=0\n" ++ loaded)) &&
+     not (completed_save_since "" (preview ++ saved ++ write ++ loaded)) &&
+     not (completed_save_since "" (preview ++ saved ++ write ++ transition ++ loaded)) &&
+     not (completed_save_since "" (starting ++ write ++ preview ++ chart ++ recognition ++ view)))
+  let change = "IDRIC_REQUEST code=u elapsed_ms=1 success=1\n"
+      pending = "VIEW_PRESENT elapsed_ms=1 spans=5 tree_reused=1 chart_reused=1\n"
+      tap = "EVENT_LATENCY event=up elapsed_ms=2 success=1\n"
+      step = change ++ pending ++ tap ++ chart ++ view
+  require "A worker may return before or after the callback finishes"
+    (completed_step "up" saved (saved ++ step) &&
+     completed_step "up" "" (change ++ chart ++ pending ++ tap ++ view))
+  require "A missing update, interrupted step or wrong direction fails"
+    (not (completed_step "up" "" (change ++ pending ++ tap ++ chart)) &&
+     not (completed_step "up" "" (step ++ tap)) &&
+     not (completed_step "up" "" (change ++ pending ++ chart ++ view ++ tap)) &&
+     not (completed_step "down" "" step))
+  let accept_start = single_startup_view "6013"
+      shown = preview ++ startup ++ resumed
+      render = recognition ++ chart ++ view
+      validated = validation ++ poll ++ ready
+      good = shown ++ render ++ validated
+  let layer = activity_name ++ "#15"
+      prior = "StatusBar#5\nSplash Screen " ++ activity_name ++ "#10\n"
+  require "Only the unique fresh Activity buffer can supply a frame time"
+    (fresh_layer prior (prior ++ layer) ≟ Just layer &&
+     isNothing (fresh_layer prior prior) &&
+     isNothing (fresh_layer "" layer) &&
+     isNothing (fresh_layer prior ("UNAVAILABLE exit=124\n" ++ layer)) &&
+     isNothing (fresh_layer (prior ++ layer) layer) &&
+     isNothing (fresh_layer prior (layer ++ "\n" ++ activity_name ++ "#16")))
+  let frame_row = "30 70 50\n"
+      ring = "16666666\n" ++ concat (replicate 125 "0 0 0\n")
+      first = first_present 40 90
+  require "The first actual presentation differs from desired and ready times"
+    (first (ring ++ frame_row ++ "55 85 65\n") ≟ Just 70)
+  require "Missing, wrapped, malformed, stale or unresolved first frames stay unknown"
+    (all (\raw ⇒ isNothing (first raw))
+      [ring, ring ++ frame_row, "16666666\n" ++ concat (replicate 127 frame_row),
+       ring ++ "30 0 31\n" ++ frame_row, ring ++ "30 abc 31\n" ++ frame_row,
+       ring ++ "30 39 31\n" ++ frame_row, ring ++ "30 90 31\n" ++ frame_row,
+       ring ++ "30 9223372036854775807 31\n" ++ frame_row])
+  let mark = "1.000001 21 21 I TablatureProbe: trial launch\n"
+      tap_mark = "2.080002 22 22 I TablatureProbe: trial tap\n"
+      cold = mark ++ "1.020001 61 61 I ChordReader: " ++ preview ++
+        "1.030001 61 61 I ChordReader: " ++ resumed
+      callback = "2.110002 61 61 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=1\n"
+      times = interaction_times "61" "trial"
+  require "Launch and first verified callback share the fresh process and monotonic epoch"
+    (times (cold ++ tap_mark ++ callback) ≟ Just (1000001000, 1020001000, 2080002000, 2110002000) &&
+     isNothing (times (cold ++ callback)) &&
+     isNothing (times (mark ++ cold ++ tap_mark ++ callback)) &&
+     isNothing (times (cold ++ tap_mark ++ callback ++ callback)) &&
+     isNothing (times (cold ++ tap_mark ++ "2.140002 61 68 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=1\n")) &&
+     isNothing (times (cold ++ tap_mark ++ "2.140002 61 61 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=0\n")))
+  require "Startup admits the library after the checked song and reuses its tree and chart"
+    (accept_start good &&
+     accept_start (preview ++ recognition ++ startup ++ resumed ++ chart ++ view ++ validated) &&
+     not (accept_start (recognition ++ shown ++ chart ++ view ++ validated)))
+  require "Duplicate presentation, a rebuilt tree and a second chart replacement are rejected"
+    (not (accept_start (good ++ view)) && not (accept_start (preview ++ good)) &&
+     not (accept_start (shown ++ recognition ++ chart ++
+       "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=0 chart_reused=0\n" ++ validated)) &&
+     not (accept_start (shown ++ render ++ validation ++ poll ++
+       "VIEW_PRESENT elapsed_ms=1 actions=9 spans=5 tree_reused=1 chart_reused=0\n")))
+  require "Incomplete or reordered checked work fails even with a visible source chart"
+    (not (accept_start (shown ++ recognition ++ chart ++ validated)) &&
+     not (accept_start (shown ++ recognition ++ view ++ chart ++ validated)) &&
+     not (accept_start (shown ++ chart ++ recognition ++ view ++ validated)) &&
+     not (accept_start (shown ++ recognition ++ chart ++
+       "VIEW_PRESENT elapsed_ms=1 actions=1 spans=0 tree_reused=1 chart_reused=0\n" ++ validated)))
+  require "Admission must run on a worker and reach the main thread before enabling controls"
+    (not (accept_start (shown ++ render ++ foreground ++ check ++ poll ++ ready)) &&
+     not (accept_start (shown ++ render ++ check ++ poll ++ ready)) &&
+     not (accept_start (shown ++ render ++ validation ++ ready ++ poll)) &&
+     not (accept_start (shown ++ render ++ validation ++ ready)) &&
+     not (accept_start (shown ++ render ++ poll ++ ready)) &&
+     not (accept_start (shown ++ validation ++ render ++ poll ++ ready)) &&
+     not (accept_start (shown ++ render ++ validation ++ poll ++
+       "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=1 chart_reused=1\n")))
+  require "Missing recognition, duplicated requests, failures and writes on identical startup are rejected"
+    (not (accept_start (shown ++ chart ++ view ++ validated)) &&
+     not (accept_start (good ++ recognition)) && not (accept_start (good ++ validation)) &&
+     not (accept_start (good ++ "success=0\n")) && not (accept_start (good ++ write)))
   let export_uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2FAcceptance%20fixture.pl"
       opened_uri = "content://com.android.providers.downloads.documents/document/msf%3A42"
       grant = \uri, target, mode ⇒ "    UriPermission{abc " ++ uri ++ " [user 0]}\n" ++
@@ -490,20 +917,20 @@ self_test = do
      shared_document_uri "" ("UriPermission{abc " ++ export_uri ++ " [user 0]}\n" ++
        "targetUserId=1 targetPkg=" ++ package_name ++ "\nmode=0x1\n") ≟ Nothing)
 
--- New imports and successful cleanup start at the top of the reader. Search
--- its actual scrollable controls rather than assuming their pixel positions.
-reveal_reader_control : Target → Text → Number → IO Text
-reveal_reader_control target control Z = fail_check ("Reader control is not reachable: " ++ control)
-reveal_reader_control target control (S attempts) = do
+-- Search the open menu for its actual controls, including those requiring
+-- a swipe on smaller screens.
+reveal_reader_control : Target → Text → Bool → Number → IO Text
+reveal_reader_control target control toward_end Z = fail_check ("Reader control is not reachable: " ++ control)
+reveal_reader_control target control toward_end (S attempts) = do
   xml ← ui target
   case button_position control xml of
     Just _ ⇒ pure xml
     Nothing ⇒ case matching_rectangle "class" "android.widget.ScrollView" xml of
       Nothing ⇒ fail_check ("Reader control and scroll view are absent: " ++ control)
       Just bounds ⇒ do
-        swipe_chart target bounds True
+        swipe_chart target bounds toward_end
         sleep 1
-        reveal_reader_control target control attempts
+        reveal_reader_control target control toward_end attempts
 
 exercise_cleanup : Target → Text → IO ()
 exercise_cleanup target nonce = do
@@ -534,7 +961,8 @@ exercise_cleanup target nonce = do
   require "Cleaned chart and its original survive process death"
     (map (\song ⇒ song.document.source) (find_song automatic_title reopened) ≟ Just cleaned &&
      original_chart automatic.identifier reopened ≟ Just source)
-  restore_view ← reveal_reader_control target "revert-original" 5
+  click target "song-menu"
+  restore_view ← reveal_reader_control target "revert-original" True 5
   require "Revert original is visible after restart"
     (isInfixOf "Revert original" restore_view)
   click target "revert-original"
@@ -543,6 +971,7 @@ exercise_cleanup target nonce = do
     (map (\song ⇒ song.document.source) (find_song automatic_title restored) ≟ Just source &&
      original_chart automatic.identifier restored ≟ Just source)
 
+  click target "song-menu"
   click target "settings"
   click target "auto-cleanup"
   disabled ← stored target
@@ -557,14 +986,16 @@ exercise_cleanup target nonce = do
     | Nothing ⇒ fail_check "Import with automatic cleanup off did not save its song"
   require "Automatic cleanup off preserves the entire imported source"
     (manual.document.source ≟ source && isNothing (original_chart manual.identifier uncleaned))
-  ignore (reveal_reader_control target "clean-up" 5)
+  click target "song-menu"
+  ignore (reveal_reader_control target "clean-up" True 5)
   click target "clean-up"
   manually_cleaned ← stored target
   require "Manual Clean up remains available while automatic cleanup is off"
     (not manually_cleaned.auto_cleanup &&
      map (\song ⇒ song.document.source) (find_song manual_title manually_cleaned) ≟ Just cleaned &&
      original_chart manual.identifier manually_cleaned ≟ Just source)
-  ignore (reveal_reader_control target "revert-original" 5)
+  click target "song-menu"
+  ignore (reveal_reader_control target "revert-original" True 5)
   click target "revert-original"
   manually_restored ← stored target
   require "Manual cleanup also reverts to the exact original"
@@ -576,6 +1007,7 @@ exercise_cleanup target nonce = do
   require "Cleanup and reverting preserve every existing setlist"
     (map (\list ⇒ (list.name, list.song_identifiers)) manually_restored.setlists ≟
      map (\list ⇒ (list.name, list.song_identifiers)) before.setlists)
+  click target "song-menu"
   click target "settings"
   click target "auto-cleanup"
   enabled ← stored target
@@ -645,22 +1077,21 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   let timing_arguments = ["logcat", "-b", "main", "-d", "--pid", trim timing_pid, "-s", "ChordReader:I"]
   before_import ← remote target timing_arguments
   import_text target (first_title ++ ".txt") fixture_source
+  -- Saving is asynchronous. Observe the actual write and rendered result
+  -- before reading storage or starting the first semitone timing window.
+  before_steps ← wait_for_log target timing_arguments (completed_save_since before_import)
+    "Imported chart Save and checked update did not finish before the semitone trial" 10
   library ← stored target
   first ← case find_song first_title library of
     Nothing ⇒ fail_check "Imported song missing from Android storage"
     Just song ⇒ pure song
   require "Unicode, lyrics and CRLF survive real Android storage" (first.document.source ≟ fixture_source)
-  -- Save writes the library before its managed chart request and presentation finish.
-  before_steps ← wait_for_save_completion target timing_arguments before_import 10
-  ignore (traverse (\_ ⇒ click target "up") [1 .. 12])
+  raised_log ← checked_steps target timing_arguments before_steps (replicate 12 "up")
   octave_view ← ui target
   require "Twelve installed semitone increments restore source spelling"
     (isInfixOf "C♯7♭9 FΔ7 A/C♯ C A♭" octave_view)
-  ignore (traverse (\_ ⇒ click target "down") [1 .. 12])
-  click target "up"
-  click target "down"
+  timing_log ← checked_steps target timing_arguments raised_log (replicate 12 "down" ++ ["up", "down"])
   zero_view ← ui target
-  timing_log ← remote target timing_arguments
   retain "android-interaction-latency.log" timing_log
   require "The timing log still contains the start of the semitone trial"
     (isPrefixOf before_steps timing_log)
@@ -730,28 +1161,43 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
      stopped.settings.scroll_speed + 4 ≟ paused.settings.scroll_speed)
   click target "faster"
   ignore (remote target ["am", "force-stop", package_name])
-  start_application target
+  before_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  previous_layers ← surface_stats target ["--list"]
+  marked target nonce "launch" ["am", "start", "-n", activity_name]
+  restored_view ← wait_for_start target 10
   reopened ← stored target
   require "Process restart keeps source and interval" (reopened.transpose_semitones ≟ -1 &&
     reopened.scroll_position ≟ paused.scroll_position &&
     maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title reopened))
   restored_pid ← remote target ["pidof", package_name]
-  restored_log ← remote target ["logcat", "-d", "--pid", trim restored_pid, "-s", "ChordReader:I"]
+  require "Restored chart is in a fresh process"
+    (trim restored_pid /= trim timing_pid && trim restored_pid /= "" && all isDigit (unpack (trim restored_pid)))
+  let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
+        elem ("desired=" ++ show paused.scroll_position) (words entry) &&
+        elem ("actual=" ++ show paused.scroll_position) (words entry)
+  restored_log ← wait_for_log target ["logcat", "-b", "main", "-d", "-v", "threadtime",
+      "--pid", trim restored_pid, "-s", "ChordReader:I"]
+    (\log ⇒ in_order [checked_refresh, ready_reader, viewport] (lines log))
+    "The restored reader did not apply the saved position after enabling its controls" 10
   retain "android-restored.log" restored_log
   putStrLn restored_log
   require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
     (isInfixOf "DEX_LOAD cache=hit" restored_log)
-  require "Process restart renders one combined chart and one View while admitting saved state"
-    (single_startup_view restored_log)
+  require "Process restart checks the song before validating the songbook on a worker"
+    (single_startup_view (trim restored_pid) restored_log)
+  after_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  require "Restoring an unchanged songbook preserves its exact bytes" (after_restore ≟ before_restore)
   require "Restart restores the actual Android viewport after layout"
-    (isInfixOf ("SCROLL_POSITION_APPLIED desired=" ++ show paused.scroll_position ++
-      " actual=" ++ show paused.scroll_position) restored_log)
+    (in_order [checked_refresh, ready_reader, viewport] (lines restored_log))
+  observe_restoration target nonce (trim restored_pid) previous_layers restored_view
   ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
   sleep 1
   backgrounded ← stored target
   require "Suspending the restored View reads back its actual retained position"
     (backgrounded.scroll_position ≟ paused.scroll_position)
   start_application target
+  click target "key-menu"
+  ignore (reveal_reader_control target "written-key" True 5)
   click target "written-key"
   enter_written_keys target
   keyed ← stored target
@@ -770,7 +1216,8 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   control_view ← ui target
   case matching_rectangle "class" "android.widget.ScrollView" control_view of
     Just bounds ⇒ swipe_chart target bounds False
-    Nothing ⇒ fail_check "Cannot scroll back to the capo controls"
+    Nothing ⇒ fail_check "Cannot scroll back to the opening chords"
+  click target "key-menu"
   click target "capo-up"
   capo_view ← ui target
   require "Actual capo control composes the written key interval" (isInfixOf "D7♭9" capo_view &&
@@ -828,7 +1275,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   wait_for_application target 5
   imported ← ui target
   require "Document display name selects legacy setlist importer" (isInfixOf "Setlist: one song title per line" imported)
-  click target "save"
+  save_and_wait target "new-setlist"
   from_document ← stored target
   require "Document result callback saves another complete setlist" (length from_document.setlists ≟ S (length final.setlists))
   Just second ← pure (find_song second_title from_document)
@@ -864,7 +1311,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   retain (shared_evidence ++ "-ui.xml") shared_view
   require "Shared file attachment selects the setlist importer"
     (isInfixOf "Setlist: one song title per line" shared_view)
-  click target "save"
+  save_and_wait target "new-setlist"
   from_shared ← stored target
   require "EXTRA_STREAM import preserves all repeated setlist entries"
     (length from_shared.setlists ≟ S (length from_document.setlists) &&
@@ -911,6 +1358,8 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   require "Reopened custom fingering remains a usable diagram" (isInfixOf "C — Ukulele" custom_view &&
     isInfixOf "Variation 1 of 1" custom_view)
   capture_screen target "custom"
+  click target "back-reader"
+  click target "song-menu"
   click target "settings"
   click target "font-up"
   preferences ← stored target
@@ -945,7 +1394,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   -- installed implicit ACTION_VIEW browser.
   known_ib ← remote target ["pm", "list", "packages", "org.isomorphisms.ib.prepaint"]
   require "Isolated emulator has no IB search receiver" (trim known_ib ≟ "")
-  click target "library"
+  click target "cancel"
   click target "import"
   search_form ← ui target
   case matching_position "class" "android.widget.EditText" search_form of
@@ -972,7 +1421,7 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   apk_digest ← command ["sha256sum", apk]
   receipt ← writeFile "build/exec/android-emulator.receipt.tsv"
     ("runtime\tmanaged Idric music/chart/reader with Lua presentation and native JNI\nphysical_device\tNOT_VERIFIED\nserial\t" ++ target.serial ++
-     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nautomatic_cleanup_manual_cleanup_and_revert\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
+     "\nfingerprint\t" ++ trim fingerprint ++ "\nART_assertions\t40 PASS\ncompiled_music_mutant\tREJECTED\nmanaged_application_calls\tPASS\nlegacy_1001_to_1002_upgrade\tPASS\nlegacy_duplicate_setlist_edit\tPASS\nreal_edit_reopen_and_share\tPASS\nremoval_and_cancellation\tPASS\nactual_viewport_and_background_resume\tPASS\nfixed_semitone_controls_after_swipe\tPASS\nreader_menus_at_scroll_position\tPASS\nautomatic_cleanup_manual_cleanup_and_revert\tPASS\nUI_and_persistence\tPASS\napk_sha256\t" ++ trim apk_digest ++ "\n")
   case receipt of
     Left problem ⇒ fail_check "Could not retain the Android acceptance receipt"
     Right () ⇒ putStrLn "PASS\tAndroid application acceptance; emulator evidence only"

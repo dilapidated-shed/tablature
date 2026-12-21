@@ -2,18 +2,38 @@
 
 ## Reading a song
 
-The full-song chord list begins collapsed beneath **Chord changes (N)**. Opening
-it reveals the existing fingering buttons; closing it returns that space to the
-chart. It uses the same checked, transposed chord names and cached reader view.
-The disclosure state is temporary, closes when another song opens or the app is
-recreated, and causes no library write or additional chart calculation.
+The first row returns to **Songs** or transposes by one semitone. The next
+row starts or pauses scrolling and sets the speed. The third row opens one
+panel at a time. Tap the selected panel again to close it.
+
+| Panel | Actions |
+| --- | --- |
+| Changes (N) | Show the distinct chords in their current spelling and tap one for fingerings. |
+| Key & capo | Change the capo, transpose between declared keys or choose a spelling. Original spellings appears when a spelling preference is active. |
+| Song menu | Edit, share or save a file. Clean up a chart or restore its original. Go to Setlists or Settings. Delete song opens a separate confirmation. |
+
+The panel scrolls independently of the chart, so opening it partway through a
+song shows its first row. The panel choice is temporary. Opening or closing it
+reuses the checked chart and saves no menu state. A changed chart position is
+still saved. Returning from a fingering or reopening the app closes the panel.
+If the panel fills a short window, the scroll timer waits for a visible chart.
+Earlier versions included utility rows in the saved pixel offset. A previously
+scrolled song can reopen a few lines further down on the first upgrade. The old
+row heights depend on the screen and font, so the app keeps the saved offset
+instead of estimating a conversion.
+
+Songs and setlists use a full row for each title. **Resume song** returns to
+the selected chart with its key, capo and reading position. Choosing a song by
+title opens it from the beginning. Editors keep **Save** and **Cancel** above
+the fields. Cancel returns to the screen that opened the form.
 
 ## Removing embedded advertisements
 
 **Automatic cleanup** starts on and is available in the import form and Settings.
 It applies when saving a new song. Existing saved songs, reopening a restored
 original, and explicitly editing a saved song do not silently trigger cleanup.
-**Clean up** also works with automatic cleanup off.
+**Song menu** includes **Clean up** even with automatic cleanup off. It offers
+**Revert original** only when the saved backup differs from the working text.
 
 The recognizer removes only a complete embedded video-advertising wrapper with
 its header, playlist structure, and closing controls. Chordless passages,
@@ -35,7 +55,14 @@ uncertainty.
 ## Import paths
 
 - Paste chart text into Import / Search or share plain text from another app.
-- Choose one text chart or legacy `.pl` setlist in the Android document picker.
+- Use **Choose files** for text charts or legacy `.pl` setlists. Long-press
+  the first file in Android Files to begin a multiple selection. A single file
+  enters the editor. With several, check the list of songs and skipped files
+  before confirming. One selection may contain up to 256 files and 16 MiB.
+- Enter search terms in the title field and tap **Browse in IB**. Open a
+  result and tap **Use chart**. IB can return a selection, preformatted chart
+  blocks or visible page text. Check spacing and remove surrounding page text
+  before saving. The editor refuses to replace an existing nonempty draft.
 - Share one attachment through Android `EXTRA_STREAM`; the attachment takes
   precedence over an accompanying caption, and its filename selects `.pl` import.
 - Paste or share an HTTPS chart URL. The downloaded chart enters the editable
@@ -47,9 +74,25 @@ failure. An older download cannot overwrite a newer request, a cancelled import,
 or text edited while the download was running. Native completion snapshots the
 live editor before Lua checks the request ticket and original URL draft.
 
-Search web still uses the existing IB/ICU handoff. These import changes do not
-establish complete third-party search-result navigation. ZIP, multiple-file and
-whole-library import are separate capabilities and are not added here.
+**IB text search** still uses the existing IB handoff. The interactive option
+requires the matching IB update. A provider can demand verification or deny
+access. Neither option automatically saves text from the web.
+
+The batch preview distinguishes a repeated song from another song with the
+same title. Distinct charts get numbered names. Setlists resolve after charts,
+so an earlier setlist can reference a later file. Ambiguous or missing entries
+skip that setlist. Checked imports accumulate in a private candidate and
+publish in one file replacement. Cancel before publication keeps the old file.
+ZIP and whole-library restore are separate operations.
+
+Songs are displayed in pages of 24. Menu changes reuse the chart and native
+reader views. Android reads selected documents and stages saved bytes on
+workers. Chart preparation, edit checks, batch checks and large-library
+admission use checked requests on a background thread. Lua retains ownership
+of the current draft and applies only the latest pending render. A navigation
+write uses a private temporary file. If new taps arrive before publication,
+the latest session supersedes that write. Encoding, the final rename, a
+lifecycle flush and some other changes still run on the event thread.
 
 ## Persistence and acceptance
 

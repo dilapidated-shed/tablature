@@ -102,11 +102,41 @@ run rounds line_count = do
           putStrLn "FAIL\twarmup response checksums disagree"
           exitFailure
 
+-- Each command is timed in the running Chez process. Do not time the
+-- process-per-request adapter used by the Lua integration assertions.
+phase_trial : Number → (Text, Text) → IO ()
+phase_trial round (phase, command) = do
+  start ← clockTime Monotonic
+  let answer = application_request command
+  let checksum = consume answer
+  finish ← clockTime Monotonic
+  if successful answer && (not (isPrefixOf "v" command) || drop_one answer ≟ drop_one command)
+    then putStrLn (show round ++ "\t" ++ phase ++ "\t" ++ show (length command) ++
+          "\t" ++ show (toNano finish − toNano start) ++ "\t" ++ show checksum)
+    else do putStrLn ("FAIL\trefused or changed " ++ phase); exitFailure
+  where
+    drop_one : Text → Text
+    drop_one value = pack (drop 1 (unpack value))
+
+phase_trials : IO ()
+phase_trials = do
+  let source = "Am G\r\n" ++ concat (replicate 160 "Verse 2\n")
+      song = \body ⇒ encode_library (update_reader (import_song "1" "Song 1" body) initial_reader)
+      requests = [("validate-empty", "v" ++ encode_library initial_reader),
+                  ("validate-song", "v" ++ song source),
+                  ("validate-group", "v" ++ song (concat (replicate 25 source))),
+                  ("recognise", "c" ++ source),
+                  ("render-compact", "j" ++ song "Am\nG")]
+  putStrLn "round\tphase\tinput_scalars\telapsed_ns\tchecksum"
+  traverse_ (\round ⇒ traverse_ (phase_trial round)
+    (if mod (the Integer (cast round)) 2 ≟ 0 then requests else reverse requests)) [0 .. 15]
+
 main : IO ()
 main = do
   arguments ← getArgs
   case arguments of
     [_] ⇒ run 5 45
+    [_, "phases"] ⇒ phase_trials
     [_, rounds_text, lines_text] ⇒
       case (parsePositive {a=Number} rounds_text, parsePositive {a=Number} lines_text) of
         (Just rounds, Just line_count) ⇒
@@ -119,5 +149,5 @@ main = do
           putStrLn "Expected nonnegative whole-number rounds and line count."
           exitFailure
     _ ⇒ do
-      putStrLn "Usage: startup-bench [rounds lines-per-chart]"
+      putStrLn "Usage: startup-bench [phases | rounds lines-per-chart]"
       exitFailure

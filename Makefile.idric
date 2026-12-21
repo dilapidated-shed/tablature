@@ -80,12 +80,15 @@ comparisons: build/exec/lua-host
 	./build/exec/lua-host contingency/latency-regression-test.lua "$(ROOT)"
 	./build/exec/lua-host contingency/latency-cache-controls.lua "$(ROOT)"
 	./build/exec/lua-host contingency/startup-regression-test.lua "$(ROOT)"
+	./build/exec/lua-host contingency/first-run-test.lua "$(ROOT)"
 	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric
 	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/CheckedRequest.idric -o checked-request
 	cp "$(SUPPORT)" build/exec/checked-request_app/
 	./build/exec/lua-host contingency/startup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/startup-request.txt"
+	./build/exec/lua-host contingency/opening-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/opening-request.txt"
 	./build/exec/lua-host contingency/prepared-chart-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/prepared-request.txt"
 	./build/exec/lua-host contingency/cleanup-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/cleanup-request.txt"
+	./build/exec/lua-host contingency/batch-integration-test.lua "$(ROOT)" "$(ROOT)/build/exec/checked-request" "$(ROOT)/build/exec/batch-request.txt"
 	$(IDRIC) -Werror --check --source-dir $(CORE) $(CORE)/KeyRows.idric
 	$(IDRIC) -Werror --source-dir $(CORE) $(CORE)/KeyRows.idric -o key-rows
 	cp "$(SUPPORT)" build/exec/key-rows_app/
@@ -93,11 +96,17 @@ comparisons: build/exec/lua-host
 	./build/exec/lua-host contingency/key-regression-test.lua "$(ROOT)" build/exec/key-regressions.tsv
 
 .PHONY: startup-benchmark
-startup-benchmark:
+startup-benchmark: build/exec/lua-host
 	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric
 	$(IDRIC) -Werror -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric -o startup-bench
 	cp "$(SUPPORT)" build/exec/startup-bench_app/
 	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
+	./build/exec/startup-bench phases > build/exec/startup-checked.tsv
+	./build/exec/lua-host contingency/startup-phases.lua "$(ROOT)" > build/exec/startup-presentation.tsv
+
+.PHONY: degree-plan-test
+degree-plan-test: dex build/exec/lua-host
+	./build/exec/lua-host contingency/degree-plan-test.lua build/exec/chordreader-pitch.dex.plan
 
 dex:
 	$(MAKE) -C "$(MANAGED_DEX_REPO)/dex/idric" driver IDRIC="$(IDRIC)"
@@ -167,7 +176,7 @@ assets: dex callback
 	cp "$(SUPPORT)" build/exec/dictionary-assets_app/
 	./build/exec/dictionary-assets app/src/main/res/raw/guitar_chords.json app/src/main/res/raw/ukulele_chords.json build/android/assets/guitar-index.tsv build/android/assets/ukulele-index.tsv
 	sha256sum app/src/main/res/raw/guitar_chords.json app/src/main/res/raw/ukulele_chords.json build/android/assets/guitar-index.tsv build/android/assets/ukulele-index.tsv > build/exec/dictionary-index.sha256
-	cp contingency/app.lua contingency/json.lua build/android/assets/
+	cp contingency/app.lua contingency/json.lua contingency/work.lua contingency/imports.lua build/android/assets/
 	cp contingency/managed-music.lua build/android/assets/music.lua
 	cp app/src/main/res/raw/guitar_chords.json app/src/main/res/raw/ukulele_chords.json build/android/assets/
 	cp app/src/main/res/raw/about_body_*.htm LICENSE* build/android/assets/

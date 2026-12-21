@@ -15,13 +15,22 @@ their signer/source receipts, and Android emulator acceptance evidence are
 produced by `.github/workflows/idric-chordreader.yml`. See [EVIDENCE.md](EVIDENCE.md)
 for language ownership, exact toolchain revisions and physical-device limits.
 Search sends original query text to IB with an authenticated fresh Android
-for-result handoff. The same IB/ICU/Arena reader path owns acquisition and
-search rendering; real search results remain independently unqualified.
+for-result handoff. **Browse in IB** opens the interactive page inside IB and
+returns chart text for review. **IB text search** keeps the ordinary IB reader
+path available. Both depend on the search provider returning usable results.
 
-The reader keeps the full-song chord buttons under **Chord changes**. New
-imports attempt conservative advertisement cleanup by default; **Clean up**,
-**Revert original**, and the persistent automatic-cleanup setting retain
-control over the chart text. Shared text, HTTPS links and single text/`.pl`
+The reader keeps **Songs**, both semitone steps, **Auto scroll** or **Pause**,
+and both speed controls on screen while the chart moves. **Changes** opens
+chord fingerings, **Key & capo** groups pitch and spelling choices, and
+**Song menu** contains editing, sharing, file export, cleanup, navigation and
+deletion. Tap the same menu again to close it. **Resume song** returns from
+Songs, Setlists or Settings without resetting the key or reading position.
+
+**Choose files** supports multi-selection. Hold one song, tap the others,
+then review the batch before importing. New imports attempt conservative
+advertisement cleanup by default.
+**Clean up**, **Revert original**, and the persistent automatic-cleanup setting
+retain control over the chart text. Shared text, HTTPS links and single text/`.pl`
 attachments enter the review form. See [reader import and cleanup](docs/reader-import-cleanup.md)
 for the exact preservation and import boundaries.
 

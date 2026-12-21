@@ -45,14 +45,20 @@ local after="\n[Verse]\nAm\n🧪 finish"
 local original=before..widget..after
 local cleaned=before..after
 local app=application.new(platform)
+local function tap(id)
+  assert(action(id),"Missing menu action: "..id)
+  app.event(id,"","")
+end
 app.event("incoming","Synthetic.txt",original)
 assert(action("auto-cleanup").label == "Automatic cleanup: On","Fresh imports must default to automatic cleanup")
 app.event("save","Synthetic",original)
 assert(state().songs[1].source == cleaned,"New import did not use the checked cleaner")
 assert(state().songs[1].original_source == original,"Automatic cleanup lost the original bytes")
+assert(not action("revert-original"),"Revert should be tucked inside the song menu")
+tap("song-menu")
 assert(action("revert-original"),"A cleaned chart must expose Revert original")
 assert(action("chord-changes") and not action("chord:Am"),"New songs must start with a collapsed chord list")
-app.event("chord-changes","","")
+tap("chord-changes")
 assert(action("chord:Am"),"Expanded chord list has no usable fingering action")
 -- Assert that the current combined rendering path actually ran, then inspect
 -- every rendering request. Checking only the retired b path would be vacuous.
@@ -69,48 +75,59 @@ assert(combined_requests > 0,"The checked combined reader view was not exercised
 app.event("up","","")
 assert(state().songs[1].source == cleaned and state().songs[1].original_source == original,
   "Transposition changed the working chart or original")
-app.event("share","","")
+tap("song-menu")
+tap("share")
 assert(shared_name == "Synthetic.txt" and shared_source == cleaned,"Sharing must export the working source without transposition")
-app.event("clean-up","","")
+tap("clean-up")
 assert(state().songs[1].original_source == original,"Repeated cleanup replaced the first original")
 app.event("suspend","","")
 app=application.new(platform)
+assert(not model.active and not action("revert-original"),"A reader panel survived recreation")
+tap("song-menu")
 assert(action("revert-original"),"Revert was lost across process recreation")
 assert(not action("chord:Am"),"Chord-list state must start collapsed after recreation")
-app.event("revert-original","","")
+tap("revert-original")
 assert(state().songs[1].source == original and state().songs[1].original_source == original,
   "Revert did not restore the exact pre-cleanup chart")
-assert(not action("revert-original"),"Unchanged original still offers a misleading revert")
+tap("song-menu")
+assert(action("clean-up") and not action("revert-original"),"Unchanged original still offers a misleading revert")
 app.event("suspend","","")
 app=application.new(platform)
 assert(state().songs[1].source == original,"Restart automatically cleaned a reverted chart")
-app.event("clean-up","","")
+tap("song-menu")
+tap("clean-up")
 local edited=cleaned.."\nAn intentional personal note.\n"..widget
 local edited_clean=cleaned.."\nAn intentional personal note.\n"
-app.event("edit","","")
+tap("song-menu")
+tap("edit")
 app.event("save","Synthetic edited",edited)
 assert(state().songs[1].source == edited and state().songs[1].original_source == original,
   "An explicit edit was automatically cleaned or overwrote the stored original")
-app.event("clean-up","","")
+tap("song-menu")
+tap("clean-up")
 assert(state().songs[1].source == edited_clean and state().songs[1].original_source == original,
   "A second effective cleanup discarded the edit or replaced the first original")
-app.event("revert-original","","")
+tap("song-menu")
+tap("revert-original")
 assert(state().songs[1].source == original,"Original changed after edit, repeat cleanup and restart")
-app.event("settings","","")
-app.event("auto-cleanup","","")
+tap("song-menu")
+tap("settings")
+tap("auto-cleanup")
 assert(state().auto_cleanup == false,"Automatic cleanup choice was not persisted")
 app.event("incoming","Second.txt",original)
 assert(action("auto-cleanup").label == "Automatic cleanup: Off")
 app.event("save","Second",original)
 assert(state().songs[2].source == original and state().songs[2].original_source == nil,
   "Disabled automatic cleanup still changed an import")
-app.event("clean-up","","")
+tap("song-menu")
+tap("clean-up")
 assert(state().songs[2].source == cleaned and state().songs[2].original_source == original,
   "Manual cleanup should work when automatic cleanup is disabled")
 -- Failed persistence must retain the prior on-disk chart, then retry normally.
 local durable=files["library.txt"]
+tap("song-menu")
 fail_write=true
-app.event("revert-original","","")
+tap("revert-original")
 assert(files["library.txt"] == durable,"A failed write corrupted the durable library")
 fail_write=false
 app.event("suspend","","")
@@ -233,7 +250,7 @@ if arg[4] then
   verify_collection()
   for _,chart in ipairs(charts) do
     app.event("open:"..chart.id,"","")
-    if chart.source ~= chart.expected then app.event("revert-original","","") end
+    if chart.source ~= chart.expected then tap("song-menu"); tap("revert-original") end
     chart.restored=true
     verify_collection()
   end

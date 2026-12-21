@@ -2,8 +2,8 @@
 local music={}
 local request
 local function field(text) return assert(utf8.len(text))..":"..text end
-local function call(command)
-  local response=assert(request(command),"Checked Idriç application call failed")
+local function call(command,submit)
+  local response=assert((submit or request)(command),"Checked Idriç application call failed")
   local status=response:sub(1,1)
   assert(status == "0" or status == "1","Invalid checked application reply")
   if status == "0" then return nil,response:sub(2) end
@@ -63,11 +63,11 @@ local function chart_spans(source,rows)
   end
   return found
 end
-function music.recognise(source)
-  return chart_spans(source,assert(call("c"..source)))
+function music.recognise(source,submit)
+  return chart_spans(source,assert(call("c"..source,submit)))
 end
-function music.reader_view(encoded)
-  local payload=assert(call("j"..encoded))
+function music.reader_view(encoded,submit)
+  local payload=assert(call("j"..encoded,submit))
   local colon=assert(payload:find(":",1,true),"Missing checked chart length")
   local count_text=assert(payload:sub(1,colon-1):match("^%d+$"),"Invalid checked chart length")
   local count=tonumber(count_text)
@@ -78,10 +78,61 @@ function music.reader_view(encoded)
   -- Finish framing and coordinate validation before publishing any cache entry.
   return {text=text,spans=chart_spans(text,payload:sub(after))}
 end
-function music.prepare_chart(source)
-  local spellings,slots,occurrences={},{},{}
-  local previous=0
-  for _,located in ipairs(music.recognise(source)) do
+-- Chart.line_chords resets both parsers on CR and LF. Send each exact
+-- nonempty line once per batch, preserving the full line as its context.
+-- A single oversized line must travel intact. Scan the original again to
+-- expand the checked positions without storing a record per lyric line.
+local function recognise_lines(source,submit,record)
+  if #source <= 256 or not source:find("[\r\n]") then
+    for _,span in ipairs(music.recognise(source,submit)) do record(span,0) end
+    return
+  end
+  local lines,offsets={},{}
+  local start,bytes=1,0
+  local function flush(limit)
+    local spans=music.recognise(table.concat(lines,"\n"),submit)
+    local first,index={},1
+    for _,line in ipairs(lines) do
+      local offset=offsets[line]
+      first[offset]=index
+      while spans[index] and spans[index].beginning.byte < offset+#line do
+        assert(spans[index].beginning.byte >= offset and spans[index].ending.byte <= offset+#line,
+          "Checked source chord crosses a line")
+        index=index+1
+      end
+    end
+    assert(index == #spans+1,"Checked source chord outside a line")
+    for pos,line in source:gmatch("()([^\r\n]+)",start) do
+      if pos >= limit then break end
+      local offset=offsets[line]
+      local i=first[offset]
+      while spans[i] and spans[i].beginning.byte < offset+#line do
+        record(spans[i],pos-1-offset)
+        i=i+1
+      end
+    end
+  end
+  for pos,line in source:gmatch("()([^\r\n]+)") do
+    if not offsets[line] then
+      if #lines > 0 and (bytes+#line > 4096 or #lines >= 256) then
+        flush(pos)
+        start,bytes,lines,offsets=pos,0,{},{}
+      end
+      lines[#lines+1]=line
+      offsets[line]=bytes
+      bytes=bytes+#line+1
+    end
+  end
+  flush(#source+1)
+end
+
+function music.prepare_chart(source,submit)
+  local spellings,slots,widths,occurrences={},{},{},{}
+  local previous,scalar,extra=0,0,0
+  -- Each supplementary scalar takes one extra UTF-16 unit. All source lines
+  -- have their UTF-8 and checked coordinates validated by chart_spans.
+  local supplementary=source:find("[\240-\244]")
+  recognise_lines(source,submit,function(located,offset)
     local spelling=located.original
     assert(not spelling:find("[\r\n]"),"Checked source chord crosses a line")
     local slot=slots[spelling]
@@ -89,24 +140,24 @@ function music.prepare_chart(source)
       slot=#spellings+1
       spellings[slot]=spelling
       slots[spelling]=slot
+      widths[slot]={byte=#spelling,scalar=located.ending.scalar-located.beginning.scalar,
+        units=located.ending.units-located.beginning.units}
     end
-    occurrences[#occurrences+1]={slot=slot,beginning=located.beginning,ending=located.ending,
-      prefix=source:sub(previous+1,located.beginning.byte)}
-    previous=located.ending.byte
-  end
-  return {source=source,occurrences=occurrences,suffix=source:sub(previous+1),
+    local byte=located.beginning.byte+offset
+    scalar=scalar+assert(utf8.len(source,previous+1,byte))
+    while supplementary and supplementary <= byte do
+      extra=extra+1
+      supplementary=source:find("[\240-\244]",supplementary+4)
+    end
+    occurrences[#occurrences+1]={slot=slot,byte=byte,scalar=scalar,units=scalar+extra}
+    previous=byte
+  end)
+  return {source=source,occurrences=occurrences,widths=widths,
     compact_source=table.concat(spellings,"\n"),count=#spellings}
 end
 
--- Copy a measured interval (unchanged literal or checked replacement) after
--- a new origin. Android uses UTF-16 while slicing Lua strings uses UTF-8.
-local function append_width(origin,first,last)
-  return {scalar=origin.scalar+(last.scalar-first.scalar),
-    byte=origin.byte+(last.byte-first.byte),units=origin.units+(last.units-first.units)}
-end
-
-function music.render_prepared(layout,make_request)
-  local checked=music.reader_view(make_request(layout.compact_source))
+function music.render_prepared(layout,make_request,submit,highlight)
+  local checked=music.reader_view(make_request(layout.compact_source),submit)
   assert(#checked.spans == layout.count,"Wrong checked chord batch size")
   local spellings={}
   for slot,token in ipairs(checked.spans) do
@@ -115,20 +166,36 @@ function music.render_prepared(layout,make_request)
   end
   assert(checked.text == table.concat(spellings,"\n"),"Incomplete checked chord batch")
 
-  local pieces,spans={},{}
-  local zero={scalar=0,byte=0,units=0}
-  local source_end,display_end=zero,zero
+  -- If every checked replacement is byte-identical, reuse the original text.
+  local pieces=checked.text ~= layout.compact_source and {} or nil
+  local spans={}
+  -- Keep cumulative changes in width. The Android View only consumes
+  -- UTF-16 pairs, so it never needs a second full set of position records.
+  local previous,bytes,scalars,units=0,0,0,0
   for i,located in ipairs(layout.occurrences) do
     local token=checked.spans[located.slot]
-    local beginning=append_width(display_end,source_end,located.beginning)
-    local ending=append_width(beginning,token.beginning,token.ending)
-    pieces[#pieces+1]=located.prefix
-    pieces[#pieces+1]=token.original
-    spans[i]={beginning=beginning,ending=ending,original=token.original,chord=token.chord}
-    source_end,display_end=located.ending,ending
+    local width=layout.widths[located.slot]
+    local first=located.units+units
+    local last=first+token.ending.units-token.beginning.units
+    if pieces then
+      pieces[#pieces+1]=layout.source:sub(previous+1,located.byte)
+      pieces[#pieces+1]=token.original
+    end
+    if highlight then
+      highlight(first,last,token.chord)
+    else
+      local beginning={byte=located.byte+bytes,scalar=located.scalar+scalars,units=first}
+      local ending={byte=beginning.byte+#token.original,
+        scalar=beginning.scalar+token.ending.scalar-token.beginning.scalar,units=last}
+      spans[i]={beginning=beginning,ending=ending,original=token.original,chord=token.chord}
+      bytes=ending.byte-located.byte-width.byte
+      scalars=ending.scalar-located.scalar-width.scalar
+    end
+    previous=located.byte+width.byte
+    units=last-located.units-width.units
   end
-  pieces[#pieces+1]=layout.suffix
-  return {text=table.concat(pieces),spans=spans}
+  if pieces then pieces[#pieces+1]=layout.source:sub(previous+1) end
+  return {text=pieces and table.concat(pieces) or layout.source,spans=spans}
 end
 function music.parse_key(source)
   local canonical,problem=call("n"..source)
