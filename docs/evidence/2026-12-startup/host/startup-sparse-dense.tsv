@@ -1,0 +1,13 @@
+# host Chez execution; synthetic sparse/dense charts; not Android or first-frame timing
+# rounds=5 lines_per_chart=45 requests_per_lane=26
+round	path	elapsed_ns	requests	consumed_checksum
+0	separate	116816083	26	25954751
+0	combined	135075649	26	25954751
+1	combined	95670179	26	25954751
+1	separate	122998030	26	25954751
+2	separate	108271502	26	25954751
+2	combined	80995600	26	25954751
+3	combined	77190721	26	25954751
+3	separate	125289824	26	25954751
+4	separate	113454278	26	25954751
+4	combined	99504841	26	25954751

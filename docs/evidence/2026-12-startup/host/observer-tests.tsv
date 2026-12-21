@@ -1,0 +1,27 @@
+PASS	XML target bounds
+PASS	Missing XML target fails
+PASS	Invisible bounds fail
+PASS	Wait for the correct saved destination and completed chart
+PASS	A distinct reader panel is accepted
+PASS	A stale song action inside the key panel is rejected
+PASS	An inaccessible reader panel action is rejected
+PASS	Songs alone does not establish reader readiness
+PASS	Save waits for its checked transition, durable write and checked chart in either worker order
+PASS	Earlier or interrupted work cannot start the semitone trial
+PASS	Missing or failed writes and unchecked or misordered saves are rejected
+PASS	A worker may return before or after the callback finishes
+PASS	A missing update, interrupted step or wrong direction fails
+PASS	Only the unique fresh Activity buffer can supply a frame time
+PASS	The first actual presentation differs from desired and ready times
+PASS	Missing, wrapped, malformed, stale or unresolved first frames stay unknown
+PASS	Launch and first verified callback share the fresh process and monotonic epoch
+PASS	Startup admits the library after the checked song and reuses its tree and chart
+PASS	Duplicate presentation, a rebuilt tree and a second chart replacement are rejected
+PASS	Incomplete or reordered checked work fails even with a visible source chart
+PASS	Admission must run on a worker and reach the main thread before enabling controls
+PASS	Missing recognition, duplicated requests, failures and writes on identical startup are rejected
+PASS	The picker URI is preserved exactly and duplicate owners are deduplicated
+PASS	A newly granted picker alias is selected over the export URI
+PASS	Other packages and non-read grants are excluded
+PASS	Ambiguous new or unchanged document grants are rejected
+PASS	Incomplete grants and a URI from another user are rejected

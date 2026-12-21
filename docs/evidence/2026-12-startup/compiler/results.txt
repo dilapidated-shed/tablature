@@ -1,0 +1,60 @@
+Idriç runtime case selection, isolated compiler experiment
+
+The compiler patch applies to e7e03fdc896d3740c735c603b5fed792e6172d83.
+The application is the unchanged Tablature source at
+21470de3a7b57dd78a69f62c12a35cbb2770d7f3 (mode parameter first).
+Key.idric SHA-256 4491ece841349c579e33d3aa7b53bba30162fd01708c6ed99e0cfa8bce0ea720
+
+For Key.degree_semitones, each clean Chez build with --dumpcases produced
+the following counts. A case node can have several constant alternatives.
+
+Compiler setting               Case nodes   Constant alternatives
+Pinned default                       1659                    1751
+Pinned -Xcase-tree-opt                 81                      88
+Patched default                        11                      14
+
+All 2,142 lines of KeyRows matched the historical key-regressions.tsv
+byte for byte on all three builds. The full table SHA-256 is
+e36e584818726b87ab44e4c841f6a4ca7fbee2b98debe8771e5aa7108e5a3d24.
+The patched default also passed all 6,953 host checks in Main.idric.
+The case dumps differ from the original default in one function only.
+
+An additional host comparison used the degree-first application change
+with Key.idric SHA-256 5106a439db932839e102ddd5685c7c6ce5c22a88323f9620d89fdca819089d6d.
+Pinned and patched default builds of this version emitted byte-identical
+complete KeyRows case dumps with 14 alternatives in the degree function.
+Both matched all 2,142 historical rows. The two fixes do not compound.
+
+The focused compiler test casetree006 checks two scales, out-of-range
+inputs, first-match overlap, a bound fallback, observable IO actions,
+dependent erasure, an unforced crash, and a bound on the case tree.
+The original default passed its value checks but failed the bound at 1,751.
+The patched compiler passed the complete fixture.
+
+Compiler qualification covered 18 fixtures, all passing. These were
+casetree001–006, heuristics001, lazy001–005 and linear001, 002, 003,
+005, 009 and 011. The first harness invocation lacked NAME_VERSION
+and failed to locate Chez support or contrib for four fixtures.
+Those fixtures passed with NAME_VERSION=idris2-0.8.0 and the matching
+support paths. No semantic failures remained. The full compiler suite
+was not run.
+
+The bootstrap used the Linux Idriç 94dfd99bd3e376507fedc8611053b7173b2519f0
+host to build the pinned compiler sources with this patch and Chez.
+The patched compiler checked ManagedCore.idric with -Werror -p contrib.
+The unmodified e7e03fdc8 DEX driver used those compiled modules with
+--cg dex --directive managed-exports -p contrib in the same build directory.
+Key.ttc was unchanged through the DEX compilation. The full ANF differed
+from the original managed build only in Key.degree_semitones.
+
+Generated DEX SHA-256
+50a6b43662f9d744ebe8d32e34d6ba94059b0e715cdad9be14029846e608cc8f
+The DEX is 609,368 bytes. The method has 49 registers, 1,059 code units,
+505 instructions and 14 branch tests. These match the independent source
+reordering experiment. The binaries differ because the parameter order
+remains unchanged here. The emitted Smali differs in ten register moves.
+An independent instruction model of the disassembly passed all 68 cases
+for both modes at degrees 0 through 31, 2^64 + 1 and 10^100.
+
+These checks cover generated code and host behavior. They do not measure
+DEX verification, ART execution, Android startup, or a physical display.

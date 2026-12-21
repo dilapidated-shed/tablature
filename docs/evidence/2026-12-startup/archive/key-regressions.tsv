@@ -1,0 +1,2142 @@
+degree	C♭ major	0	REJECT
+degree	C♭ major	1	C♭
+degree	C♭ major	2	D♭
+degree	C♭ major	3	E♭
+degree	C♭ major	4	F♭
+degree	C♭ major	5	G♭
+degree	C♭ major	6	A♭
+degree	C♭ major	7	B♭
+degree	C♭ major	8	REJECT
+degree	C major	0	REJECT
+degree	C major	1	C
+degree	C major	2	D
+degree	C major	3	E
+degree	C major	4	F
+degree	C major	5	G
+degree	C major	6	A
+degree	C major	7	B
+degree	C major	8	REJECT
+degree	C♯ major	0	REJECT
+degree	C♯ major	1	C♯
+degree	C♯ major	2	D♯
+degree	C♯ major	3	E♯
+degree	C♯ major	4	F♯
+degree	C♯ major	5	G♯
+degree	C♯ major	6	A♯
+degree	C♯ major	7	B♯
+degree	C♯ major	8	REJECT
+degree	D♭ major	0	REJECT
+degree	D♭ major	1	D♭
+degree	D♭ major	2	E♭
+degree	D♭ major	3	F
+degree	D♭ major	4	G♭
+degree	D♭ major	5	A♭
+degree	D♭ major	6	B♭
+degree	D♭ major	7	C
+degree	D♭ major	8	REJECT
+degree	D major	0	REJECT
+degree	D major	1	D
+degree	D major	2	E
+degree	D major	3	F♯
+degree	D major	4	G
+degree	D major	5	A
+degree	D major	6	B
+degree	D major	7	C♯
+degree	D major	8	REJECT
+degree	D♯ major	0	REJECT
+degree	D♯ major	1	D♯
+degree	D♯ major	2	E♯
+degree	D♯ major	3	F♯♯
+degree	D♯ major	4	G♯
+degree	D♯ major	5	A♯
+degree	D♯ major	6	B♯
+degree	D♯ major	7	C♯♯
+degree	D♯ major	8	REJECT
+degree	E♭ major	0	REJECT
+degree	E♭ major	1	E♭
+degree	E♭ major	2	F
+degree	E♭ major	3	G
+degree	E♭ major	4	A♭
+degree	E♭ major	5	B♭
+degree	E♭ major	6	C
+degree	E♭ major	7	D
+degree	E♭ major	8	REJECT
+degree	E major	0	REJECT
+degree	E major	1	E
+degree	E major	2	F♯
+degree	E major	3	G♯
+degree	E major	4	A
+degree	E major	5	B
+degree	E major	6	C♯
+degree	E major	7	D♯
+degree	E major	8	REJECT
+degree	E♯ major	0	REJECT
+degree	E♯ major	1	E♯
+degree	E♯ major	2	F♯♯
+degree	E♯ major	3	G♯♯
+degree	E♯ major	4	A♯
+degree	E♯ major	5	B♯
+degree	E♯ major	6	C♯♯
+degree	E♯ major	7	D♯♯
+degree	E♯ major	8	REJECT
+degree	F♭ major	0	REJECT
+degree	F♭ major	1	F♭
+degree	F♭ major	2	G♭
+degree	F♭ major	3	A♭
+degree	F♭ major	4	B♭♭
+degree	F♭ major	5	C♭
+degree	F♭ major	6	D♭
+degree	F♭ major	7	E♭
+degree	F♭ major	8	REJECT
+degree	F major	0	REJECT
+degree	F major	1	F
+degree	F major	2	G
+degree	F major	3	A
+degree	F major	4	B♭
+degree	F major	5	C
+degree	F major	6	D
+degree	F major	7	E
+degree	F major	8	REJECT
+degree	F♯ major	0	REJECT
+degree	F♯ major	1	F♯
+degree	F♯ major	2	G♯
+degree	F♯ major	3	A♯
+degree	F♯ major	4	B
+degree	F♯ major	5	C♯
+degree	F♯ major	6	D♯
+degree	F♯ major	7	E♯
+degree	F♯ major	8	REJECT
+degree	G♭ major	0	REJECT
+degree	G♭ major	1	G♭
+degree	G♭ major	2	A♭
+degree	G♭ major	3	B♭
+degree	G♭ major	4	C♭
+degree	G♭ major	5	D♭
+degree	G♭ major	6	E♭
+degree	G♭ major	7	F
+degree	G♭ major	8	REJECT
+degree	G major	0	REJECT
+degree	G major	1	G
+degree	G major	2	A
+degree	G major	3	B
+degree	G major	4	C
+degree	G major	5	D
+degree	G major	6	E
+degree	G major	7	F♯
+degree	G major	8	REJECT
+degree	G♯ major	0	REJECT
+degree	G♯ major	1	G♯
+degree	G♯ major	2	A♯
+degree	G♯ major	3	B♯
+degree	G♯ major	4	C♯
+degree	G♯ major	5	D♯
+degree	G♯ major	6	E♯
+degree	G♯ major	7	F♯♯
+degree	G♯ major	8	REJECT
+degree	A♭ major	0	REJECT
+degree	A♭ major	1	A♭
+degree	A♭ major	2	B♭
+degree	A♭ major	3	C
+degree	A♭ major	4	D♭
+degree	A♭ major	5	E♭
+degree	A♭ major	6	F
+degree	A♭ major	7	G
+degree	A♭ major	8	REJECT
+degree	A major	0	REJECT
+degree	A major	1	A
+degree	A major	2	B
+degree	A major	3	C♯
+degree	A major	4	D
+degree	A major	5	E
+degree	A major	6	F♯
+degree	A major	7	G♯
+degree	A major	8	REJECT
+degree	A♯ major	0	REJECT
+degree	A♯ major	1	A♯
+degree	A♯ major	2	B♯
+degree	A♯ major	3	C♯♯
+degree	A♯ major	4	D♯
+degree	A♯ major	5	E♯
+degree	A♯ major	6	F♯♯
+degree	A♯ major	7	G♯♯
+degree	A♯ major	8	REJECT
+degree	B♭ major	0	REJECT
+degree	B♭ major	1	B♭
+degree	B♭ major	2	C
+degree	B♭ major	3	D
+degree	B♭ major	4	E♭
+degree	B♭ major	5	F
+degree	B♭ major	6	G
+degree	B♭ major	7	A
+degree	B♭ major	8	REJECT
+degree	B major	0	REJECT
+degree	B major	1	B
+degree	B major	2	C♯
+degree	B major	3	D♯
+degree	B major	4	E
+degree	B major	5	F♯
+degree	B major	6	G♯
+degree	B major	7	A♯
+degree	B major	8	REJECT
+degree	B♯ major	0	REJECT
+degree	B♯ major	1	B♯
+degree	B♯ major	2	C♯♯
+degree	B♯ major	3	D♯♯
+degree	B♯ major	4	E♯
+degree	B♯ major	5	F♯♯
+degree	B♯ major	6	G♯♯
+degree	B♯ major	7	A♯♯
+degree	B♯ major	8	REJECT
+degree	C♭ minor	0	REJECT
+degree	C♭ minor	1	C♭
+degree	C♭ minor	2	D♭
+degree	C♭ minor	3	E♭♭
+degree	C♭ minor	4	F♭
+degree	C♭ minor	5	G♭
+degree	C♭ minor	6	A♭♭
+degree	C♭ minor	7	B♭♭
+degree	C♭ minor	8	REJECT
+degree	C minor	0	REJECT
+degree	C minor	1	C
+degree	C minor	2	D
+degree	C minor	3	E♭
+degree	C minor	4	F
+degree	C minor	5	G
+degree	C minor	6	A♭
+degree	C minor	7	B♭
+degree	C minor	8	REJECT
+degree	C♯ minor	0	REJECT
+degree	C♯ minor	1	C♯
+degree	C♯ minor	2	D♯
+degree	C♯ minor	3	E
+degree	C♯ minor	4	F♯
+degree	C♯ minor	5	G♯
+degree	C♯ minor	6	A
+degree	C♯ minor	7	B
+degree	C♯ minor	8	REJECT
+degree	D♭ minor	0	REJECT
+degree	D♭ minor	1	D♭
+degree	D♭ minor	2	E♭
+degree	D♭ minor	3	F♭
+degree	D♭ minor	4	G♭
+degree	D♭ minor	5	A♭
+degree	D♭ minor	6	B♭♭
+degree	D♭ minor	7	C♭
+degree	D♭ minor	8	REJECT
+degree	D minor	0	REJECT
+degree	D minor	1	D
+degree	D minor	2	E
+degree	D minor	3	F
+degree	D minor	4	G
+degree	D minor	5	A
+degree	D minor	6	B♭
+degree	D minor	7	C
+degree	D minor	8	REJECT
+degree	D♯ minor	0	REJECT
+degree	D♯ minor	1	D♯
+degree	D♯ minor	2	E♯
+degree	D♯ minor	3	F♯
+degree	D♯ minor	4	G♯
+degree	D♯ minor	5	A♯
+degree	D♯ minor	6	B
+degree	D♯ minor	7	C♯
+degree	D♯ minor	8	REJECT
+degree	E♭ minor	0	REJECT
+degree	E♭ minor	1	E♭
+degree	E♭ minor	2	F
+degree	E♭ minor	3	G♭
+degree	E♭ minor	4	A♭
+degree	E♭ minor	5	B♭
+degree	E♭ minor	6	C♭
+degree	E♭ minor	7	D♭
+degree	E♭ minor	8	REJECT
+degree	E minor	0	REJECT
+degree	E minor	1	E
+degree	E minor	2	F♯
+degree	E minor	3	G
+degree	E minor	4	A
+degree	E minor	5	B
+degree	E minor	6	C
+degree	E minor	7	D
+degree	E minor	8	REJECT
+degree	E♯ minor	0	REJECT
+degree	E♯ minor	1	E♯
+degree	E♯ minor	2	F♯♯
+degree	E♯ minor	3	G♯
+degree	E♯ minor	4	A♯
+degree	E♯ minor	5	B♯
+degree	E♯ minor	6	C♯
+degree	E♯ minor	7	D♯
+degree	E♯ minor	8	REJECT
+degree	F♭ minor	0	REJECT
+degree	F♭ minor	1	F♭
+degree	F♭ minor	2	G♭
+degree	F♭ minor	3	A♭♭
+degree	F♭ minor	4	B♭♭
+degree	F♭ minor	5	C♭
+degree	F♭ minor	6	D♭♭
+degree	F♭ minor	7	E♭♭
+degree	F♭ minor	8	REJECT
+degree	F minor	0	REJECT
+degree	F minor	1	F
+degree	F minor	2	G
+degree	F minor	3	A♭
+degree	F minor	4	B♭
+degree	F minor	5	C
+degree	F minor	6	D♭
+degree	F minor	7	E♭
+degree	F minor	8	REJECT
+degree	F♯ minor	0	REJECT
+degree	F♯ minor	1	F♯
+degree	F♯ minor	2	G♯
+degree	F♯ minor	3	A
+degree	F♯ minor	4	B
+degree	F♯ minor	5	C♯
+degree	F♯ minor	6	D
+degree	F♯ minor	7	E
+degree	F♯ minor	8	REJECT
+degree	G♭ minor	0	REJECT
+degree	G♭ minor	1	G♭
+degree	G♭ minor	2	A♭
+degree	G♭ minor	3	B♭♭
+degree	G♭ minor	4	C♭
+degree	G♭ minor	5	D♭
+degree	G♭ minor	6	E♭♭
+degree	G♭ minor	7	F♭
+degree	G♭ minor	8	REJECT
+degree	G minor	0	REJECT
+degree	G minor	1	G
+degree	G minor	2	A
+degree	G minor	3	B♭
+degree	G minor	4	C
+degree	G minor	5	D
+degree	G minor	6	E♭
+degree	G minor	7	F
+degree	G minor	8	REJECT
+degree	G♯ minor	0	REJECT
+degree	G♯ minor	1	G♯
+degree	G♯ minor	2	A♯
+degree	G♯ minor	3	B
+degree	G♯ minor	4	C♯
+degree	G♯ minor	5	D♯
+degree	G♯ minor	6	E
+degree	G♯ minor	7	F♯
+degree	G♯ minor	8	REJECT
+degree	A♭ minor	0	REJECT
+degree	A♭ minor	1	A♭
+degree	A♭ minor	2	B♭
+degree	A♭ minor	3	C♭
+degree	A♭ minor	4	D♭
+degree	A♭ minor	5	E♭
+degree	A♭ minor	6	F♭
+degree	A♭ minor	7	G♭
+degree	A♭ minor	8	REJECT
+degree	A minor	0	REJECT
+degree	A minor	1	A
+degree	A minor	2	B
+degree	A minor	3	C
+degree	A minor	4	D
+degree	A minor	5	E
+degree	A minor	6	F
+degree	A minor	7	G
+degree	A minor	8	REJECT
+degree	A♯ minor	0	REJECT
+degree	A♯ minor	1	A♯
+degree	A♯ minor	2	B♯
+degree	A♯ minor	3	C♯
+degree	A♯ minor	4	D♯
+degree	A♯ minor	5	E♯
+degree	A♯ minor	6	F♯
+degree	A♯ minor	7	G♯
+degree	A♯ minor	8	REJECT
+degree	B♭ minor	0	REJECT
+degree	B♭ minor	1	B♭
+degree	B♭ minor	2	C
+degree	B♭ minor	3	D♭
+degree	B♭ minor	4	E♭
+degree	B♭ minor	5	F
+degree	B♭ minor	6	G♭
+degree	B♭ minor	7	A♭
+degree	B♭ minor	8	REJECT
+degree	B minor	0	REJECT
+degree	B minor	1	B
+degree	B minor	2	C♯
+degree	B minor	3	D
+degree	B minor	4	E
+degree	B minor	5	F♯
+degree	B minor	6	G
+degree	B minor	7	A
+degree	B minor	8	REJECT
+degree	B♯ minor	0	REJECT
+degree	B♯ minor	1	B♯
+degree	B♯ minor	2	C♯♯
+degree	B♯ minor	3	D♯
+degree	B♯ minor	4	E♯
+degree	B♯ minor	5	F♯♯
+degree	B♯ minor	6	G♯
+degree	B♯ minor	7	A♯
+degree	B♯ minor	8	REJECT
+interval	C♭ major	C♭ major	0	0
+interval	C♭ major	C major	0	1
+interval	C♭ major	C♯ major	0	2
+interval	C♭ major	D♭ major	1	2
+interval	C♭ major	D major	1	3
+interval	C♭ major	D♯ major	1	4
+interval	C♭ major	E♭ major	2	4
+interval	C♭ major	E major	2	5
+interval	C♭ major	E♯ major	2	6
+interval	C♭ major	F♭ major	3	5
+interval	C♭ major	F major	3	6
+interval	C♭ major	F♯ major	3	7
+interval	C♭ major	G♭ major	4	7
+interval	C♭ major	G major	4	8
+interval	C♭ major	G♯ major	4	9
+interval	C♭ major	A♭ major	5	9
+interval	C♭ major	A major	5	10
+interval	C♭ major	A♯ major	5	11
+interval	C♭ major	B♭ major	6	11
+interval	C♭ major	B major	6	12
+interval	C♭ major	B♯ major	6	13
+interval	C♭ major	C♭ minor	REJECT	REJECT
+interval	C♭ major	C minor	REJECT	REJECT
+interval	C♭ major	C♯ minor	REJECT	REJECT
+interval	C♭ major	D♭ minor	REJECT	REJECT
+interval	C♭ major	D minor	REJECT	REJECT
+interval	C♭ major	D♯ minor	REJECT	REJECT
+interval	C♭ major	E♭ minor	REJECT	REJECT
+interval	C♭ major	E minor	REJECT	REJECT
+interval	C♭ major	E♯ minor	REJECT	REJECT
+interval	C♭ major	F♭ minor	REJECT	REJECT
+interval	C♭ major	F minor	REJECT	REJECT
+interval	C♭ major	F♯ minor	REJECT	REJECT
+interval	C♭ major	G♭ minor	REJECT	REJECT
+interval	C♭ major	G minor	REJECT	REJECT
+interval	C♭ major	G♯ minor	REJECT	REJECT
+interval	C♭ major	A♭ minor	REJECT	REJECT
+interval	C♭ major	A minor	REJECT	REJECT
+interval	C♭ major	A♯ minor	REJECT	REJECT
+interval	C♭ major	B♭ minor	REJECT	REJECT
+interval	C♭ major	B minor	REJECT	REJECT
+interval	C♭ major	B♯ minor	REJECT	REJECT
+interval	C major	C♭ major	0	-1
+interval	C major	C major	0	0
+interval	C major	C♯ major	0	1
+interval	C major	D♭ major	1	1
+interval	C major	D major	1	2
+interval	C major	D♯ major	1	3
+interval	C major	E♭ major	2	3
+interval	C major	E major	2	4
+interval	C major	E♯ major	2	5
+interval	C major	F♭ major	3	4
+interval	C major	F major	3	5
+interval	C major	F♯ major	3	6
+interval	C major	G♭ major	4	6
+interval	C major	G major	4	7
+interval	C major	G♯ major	4	8
+interval	C major	A♭ major	5	8
+interval	C major	A major	5	9
+interval	C major	A♯ major	5	10
+interval	C major	B♭ major	6	10
+interval	C major	B major	6	11
+interval	C major	B♯ major	6	12
+interval	C major	C♭ minor	REJECT	REJECT
+interval	C major	C minor	REJECT	REJECT
+interval	C major	C♯ minor	REJECT	REJECT
+interval	C major	D♭ minor	REJECT	REJECT
+interval	C major	D minor	REJECT	REJECT
+interval	C major	D♯ minor	REJECT	REJECT
+interval	C major	E♭ minor	REJECT	REJECT
+interval	C major	E minor	REJECT	REJECT
+interval	C major	E♯ minor	REJECT	REJECT
+interval	C major	F♭ minor	REJECT	REJECT
+interval	C major	F minor	REJECT	REJECT
+interval	C major	F♯ minor	REJECT	REJECT
+interval	C major	G♭ minor	REJECT	REJECT
+interval	C major	G minor	REJECT	REJECT
+interval	C major	G♯ minor	REJECT	REJECT
+interval	C major	A♭ minor	REJECT	REJECT
+interval	C major	A minor	REJECT	REJECT
+interval	C major	A♯ minor	REJECT	REJECT
+interval	C major	B♭ minor	REJECT	REJECT
+interval	C major	B minor	REJECT	REJECT
+interval	C major	B♯ minor	REJECT	REJECT
+interval	C♯ major	C♭ major	0	-2
+interval	C♯ major	C major	0	-1
+interval	C♯ major	C♯ major	0	0
+interval	C♯ major	D♭ major	1	0
+interval	C♯ major	D major	1	1
+interval	C♯ major	D♯ major	1	2
+interval	C♯ major	E♭ major	2	2
+interval	C♯ major	E major	2	3
+interval	C♯ major	E♯ major	2	4
+interval	C♯ major	F♭ major	3	3
+interval	C♯ major	F major	3	4
+interval	C♯ major	F♯ major	3	5
+interval	C♯ major	G♭ major	4	5
+interval	C♯ major	G major	4	6
+interval	C♯ major	G♯ major	4	7
+interval	C♯ major	A♭ major	5	7
+interval	C♯ major	A major	5	8
+interval	C♯ major	A♯ major	5	9
+interval	C♯ major	B♭ major	6	9
+interval	C♯ major	B major	6	10
+interval	C♯ major	B♯ major	6	11
+interval	C♯ major	C♭ minor	REJECT	REJECT
+interval	C♯ major	C minor	REJECT	REJECT
+interval	C♯ major	C♯ minor	REJECT	REJECT
+interval	C♯ major	D♭ minor	REJECT	REJECT
+interval	C♯ major	D minor	REJECT	REJECT
+interval	C♯ major	D♯ minor	REJECT	REJECT
+interval	C♯ major	E♭ minor	REJECT	REJECT
+interval	C♯ major	E minor	REJECT	REJECT
+interval	C♯ major	E♯ minor	REJECT	REJECT
+interval	C♯ major	F♭ minor	REJECT	REJECT
+interval	C♯ major	F minor	REJECT	REJECT
+interval	C♯ major	F♯ minor	REJECT	REJECT
+interval	C♯ major	G♭ minor	REJECT	REJECT
+interval	C♯ major	G minor	REJECT	REJECT
+interval	C♯ major	G♯ minor	REJECT	REJECT
+interval	C♯ major	A♭ minor	REJECT	REJECT
+interval	C♯ major	A minor	REJECT	REJECT
+interval	C♯ major	A♯ minor	REJECT	REJECT
+interval	C♯ major	B♭ minor	REJECT	REJECT
+interval	C♯ major	B minor	REJECT	REJECT
+interval	C♯ major	B♯ minor	REJECT	REJECT
+interval	D♭ major	C♭ major	6	10
+interval	D♭ major	C major	6	11
+interval	D♭ major	C♯ major	6	12
+interval	D♭ major	D♭ major	0	0
+interval	D♭ major	D major	0	1
+interval	D♭ major	D♯ major	0	2
+interval	D♭ major	E♭ major	1	2
+interval	D♭ major	E major	1	3
+interval	D♭ major	E♯ major	1	4
+interval	D♭ major	F♭ major	2	3
+interval	D♭ major	F major	2	4
+interval	D♭ major	F♯ major	2	5
+interval	D♭ major	G♭ major	3	5
+interval	D♭ major	G major	3	6
+interval	D♭ major	G♯ major	3	7
+interval	D♭ major	A♭ major	4	7
+interval	D♭ major	A major	4	8
+interval	D♭ major	A♯ major	4	9
+interval	D♭ major	B♭ major	5	9
+interval	D♭ major	B major	5	10
+interval	D♭ major	B♯ major	5	11
+interval	D♭ major	C♭ minor	REJECT	REJECT
+interval	D♭ major	C minor	REJECT	REJECT
+interval	D♭ major	C♯ minor	REJECT	REJECT
+interval	D♭ major	D♭ minor	REJECT	REJECT
+interval	D♭ major	D minor	REJECT	REJECT
+interval	D♭ major	D♯ minor	REJECT	REJECT
+interval	D♭ major	E♭ minor	REJECT	REJECT
+interval	D♭ major	E minor	REJECT	REJECT
+interval	D♭ major	E♯ minor	REJECT	REJECT
+interval	D♭ major	F♭ minor	REJECT	REJECT
+interval	D♭ major	F minor	REJECT	REJECT
+interval	D♭ major	F♯ minor	REJECT	REJECT
+interval	D♭ major	G♭ minor	REJECT	REJECT
+interval	D♭ major	G minor	REJECT	REJECT
+interval	D♭ major	G♯ minor	REJECT	REJECT
+interval	D♭ major	A♭ minor	REJECT	REJECT
+interval	D♭ major	A minor	REJECT	REJECT
+interval	D♭ major	A♯ minor	REJECT	REJECT
+interval	D♭ major	B♭ minor	REJECT	REJECT
+interval	D♭ major	B minor	REJECT	REJECT
+interval	D♭ major	B♯ minor	REJECT	REJECT
+interval	D major	C♭ major	6	9
+interval	D major	C major	6	10
+interval	D major	C♯ major	6	11
+interval	D major	D♭ major	0	-1
+interval	D major	D major	0	0
+interval	D major	D♯ major	0	1
+interval	D major	E♭ major	1	1
+interval	D major	E major	1	2
+interval	D major	E♯ major	1	3
+interval	D major	F♭ major	2	2
+interval	D major	F major	2	3
+interval	D major	F♯ major	2	4
+interval	D major	G♭ major	3	4
+interval	D major	G major	3	5
+interval	D major	G♯ major	3	6
+interval	D major	A♭ major	4	6
+interval	D major	A major	4	7
+interval	D major	A♯ major	4	8
+interval	D major	B♭ major	5	8
+interval	D major	B major	5	9
+interval	D major	B♯ major	5	10
+interval	D major	C♭ minor	REJECT	REJECT
+interval	D major	C minor	REJECT	REJECT
+interval	D major	C♯ minor	REJECT	REJECT
+interval	D major	D♭ minor	REJECT	REJECT
+interval	D major	D minor	REJECT	REJECT
+interval	D major	D♯ minor	REJECT	REJECT
+interval	D major	E♭ minor	REJECT	REJECT
+interval	D major	E minor	REJECT	REJECT
+interval	D major	E♯ minor	REJECT	REJECT
+interval	D major	F♭ minor	REJECT	REJECT
+interval	D major	F minor	REJECT	REJECT
+interval	D major	F♯ minor	REJECT	REJECT
+interval	D major	G♭ minor	REJECT	REJECT
+interval	D major	G minor	REJECT	REJECT
+interval	D major	G♯ minor	REJECT	REJECT
+interval	D major	A♭ minor	REJECT	REJECT
+interval	D major	A minor	REJECT	REJECT
+interval	D major	A♯ minor	REJECT	REJECT
+interval	D major	B♭ minor	REJECT	REJECT
+interval	D major	B minor	REJECT	REJECT
+interval	D major	B♯ minor	REJECT	REJECT
+interval	D♯ major	C♭ major	6	8
+interval	D♯ major	C major	6	9
+interval	D♯ major	C♯ major	6	10
+interval	D♯ major	D♭ major	0	-2
+interval	D♯ major	D major	0	-1
+interval	D♯ major	D♯ major	0	0
+interval	D♯ major	E♭ major	1	0
+interval	D♯ major	E major	1	1
+interval	D♯ major	E♯ major	1	2
+interval	D♯ major	F♭ major	2	1
+interval	D♯ major	F major	2	2
+interval	D♯ major	F♯ major	2	3
+interval	D♯ major	G♭ major	3	3
+interval	D♯ major	G major	3	4
+interval	D♯ major	G♯ major	3	5
+interval	D♯ major	A♭ major	4	5
+interval	D♯ major	A major	4	6
+interval	D♯ major	A♯ major	4	7
+interval	D♯ major	B♭ major	5	7
+interval	D♯ major	B major	5	8
+interval	D♯ major	B♯ major	5	9
+interval	D♯ major	C♭ minor	REJECT	REJECT
+interval	D♯ major	C minor	REJECT	REJECT
+interval	D♯ major	C♯ minor	REJECT	REJECT
+interval	D♯ major	D♭ minor	REJECT	REJECT
+interval	D♯ major	D minor	REJECT	REJECT
+interval	D♯ major	D♯ minor	REJECT	REJECT
+interval	D♯ major	E♭ minor	REJECT	REJECT
+interval	D♯ major	E minor	REJECT	REJECT
+interval	D♯ major	E♯ minor	REJECT	REJECT
+interval	D♯ major	F♭ minor	REJECT	REJECT
+interval	D♯ major	F minor	REJECT	REJECT
+interval	D♯ major	F♯ minor	REJECT	REJECT
+interval	D♯ major	G♭ minor	REJECT	REJECT
+interval	D♯ major	G minor	REJECT	REJECT
+interval	D♯ major	G♯ minor	REJECT	REJECT
+interval	D♯ major	A♭ minor	REJECT	REJECT
+interval	D♯ major	A minor	REJECT	REJECT
+interval	D♯ major	A♯ minor	REJECT	REJECT
+interval	D♯ major	B♭ minor	REJECT	REJECT
+interval	D♯ major	B minor	REJECT	REJECT
+interval	D♯ major	B♯ minor	REJECT	REJECT
+interval	E♭ major	C♭ major	5	8
+interval	E♭ major	C major	5	9
+interval	E♭ major	C♯ major	5	10
+interval	E♭ major	D♭ major	6	10
+interval	E♭ major	D major	6	11
+interval	E♭ major	D♯ major	6	12
+interval	E♭ major	E♭ major	0	0
+interval	E♭ major	E major	0	1
+interval	E♭ major	E♯ major	0	2
+interval	E♭ major	F♭ major	1	1
+interval	E♭ major	F major	1	2
+interval	E♭ major	F♯ major	1	3
+interval	E♭ major	G♭ major	2	3
+interval	E♭ major	G major	2	4
+interval	E♭ major	G♯ major	2	5
+interval	E♭ major	A♭ major	3	5
+interval	E♭ major	A major	3	6
+interval	E♭ major	A♯ major	3	7
+interval	E♭ major	B♭ major	4	7
+interval	E♭ major	B major	4	8
+interval	E♭ major	B♯ major	4	9
+interval	E♭ major	C♭ minor	REJECT	REJECT
+interval	E♭ major	C minor	REJECT	REJECT
+interval	E♭ major	C♯ minor	REJECT	REJECT
+interval	E♭ major	D♭ minor	REJECT	REJECT
+interval	E♭ major	D minor	REJECT	REJECT
+interval	E♭ major	D♯ minor	REJECT	REJECT
+interval	E♭ major	E♭ minor	REJECT	REJECT
+interval	E♭ major	E minor	REJECT	REJECT
+interval	E♭ major	E♯ minor	REJECT	REJECT
+interval	E♭ major	F♭ minor	REJECT	REJECT
+interval	E♭ major	F minor	REJECT	REJECT
+interval	E♭ major	F♯ minor	REJECT	REJECT
+interval	E♭ major	G♭ minor	REJECT	REJECT
+interval	E♭ major	G minor	REJECT	REJECT
+interval	E♭ major	G♯ minor	REJECT	REJECT
+interval	E♭ major	A♭ minor	REJECT	REJECT
+interval	E♭ major	A minor	REJECT	REJECT
+interval	E♭ major	A♯ minor	REJECT	REJECT
+interval	E♭ major	B♭ minor	REJECT	REJECT
+interval	E♭ major	B minor	REJECT	REJECT
+interval	E♭ major	B♯ minor	REJECT	REJECT
+interval	E major	C♭ major	5	7
+interval	E major	C major	5	8
+interval	E major	C♯ major	5	9
+interval	E major	D♭ major	6	9
+interval	E major	D major	6	10
+interval	E major	D♯ major	6	11
+interval	E major	E♭ major	0	-1
+interval	E major	E major	0	0
+interval	E major	E♯ major	0	1
+interval	E major	F♭ major	1	0
+interval	E major	F major	1	1
+interval	E major	F♯ major	1	2
+interval	E major	G♭ major	2	2
+interval	E major	G major	2	3
+interval	E major	G♯ major	2	4
+interval	E major	A♭ major	3	4
+interval	E major	A major	3	5
+interval	E major	A♯ major	3	6
+interval	E major	B♭ major	4	6
+interval	E major	B major	4	7
+interval	E major	B♯ major	4	8
+interval	E major	C♭ minor	REJECT	REJECT
+interval	E major	C minor	REJECT	REJECT
+interval	E major	C♯ minor	REJECT	REJECT
+interval	E major	D♭ minor	REJECT	REJECT
+interval	E major	D minor	REJECT	REJECT
+interval	E major	D♯ minor	REJECT	REJECT
+interval	E major	E♭ minor	REJECT	REJECT
+interval	E major	E minor	REJECT	REJECT
+interval	E major	E♯ minor	REJECT	REJECT
+interval	E major	F♭ minor	REJECT	REJECT
+interval	E major	F minor	REJECT	REJECT
+interval	E major	F♯ minor	REJECT	REJECT
+interval	E major	G♭ minor	REJECT	REJECT
+interval	E major	G minor	REJECT	REJECT
+interval	E major	G♯ minor	REJECT	REJECT
+interval	E major	A♭ minor	REJECT	REJECT
+interval	E major	A minor	REJECT	REJECT
+interval	E major	A♯ minor	REJECT	REJECT
+interval	E major	B♭ minor	REJECT	REJECT
+interval	E major	B minor	REJECT	REJECT
+interval	E major	B♯ minor	REJECT	REJECT
+interval	E♯ major	C♭ major	5	6
+interval	E♯ major	C major	5	7
+interval	E♯ major	C♯ major	5	8
+interval	E♯ major	D♭ major	6	8
+interval	E♯ major	D major	6	9
+interval	E♯ major	D♯ major	6	10
+interval	E♯ major	E♭ major	0	-2
+interval	E♯ major	E major	0	-1
+interval	E♯ major	E♯ major	0	0
+interval	E♯ major	F♭ major	1	-1
+interval	E♯ major	F major	1	0
+interval	E♯ major	F♯ major	1	1
+interval	E♯ major	G♭ major	2	1
+interval	E♯ major	G major	2	2
+interval	E♯ major	G♯ major	2	3
+interval	E♯ major	A♭ major	3	3
+interval	E♯ major	A major	3	4
+interval	E♯ major	A♯ major	3	5
+interval	E♯ major	B♭ major	4	5
+interval	E♯ major	B major	4	6
+interval	E♯ major	B♯ major	4	7
+interval	E♯ major	C♭ minor	REJECT	REJECT
+interval	E♯ major	C minor	REJECT	REJECT
+interval	E♯ major	C♯ minor	REJECT	REJECT
+interval	E♯ major	D♭ minor	REJECT	REJECT
+interval	E♯ major	D minor	REJECT	REJECT
+interval	E♯ major	D♯ minor	REJECT	REJECT
+interval	E♯ major	E♭ minor	REJECT	REJECT
+interval	E♯ major	E minor	REJECT	REJECT
+interval	E♯ major	E♯ minor	REJECT	REJECT
+interval	E♯ major	F♭ minor	REJECT	REJECT
+interval	E♯ major	F minor	REJECT	REJECT
+interval	E♯ major	F♯ minor	REJECT	REJECT
+interval	E♯ major	G♭ minor	REJECT	REJECT
+interval	E♯ major	G minor	REJECT	REJECT
+interval	E♯ major	G♯ minor	REJECT	REJECT
+interval	E♯ major	A♭ minor	REJECT	REJECT
+interval	E♯ major	A minor	REJECT	REJECT
+interval	E♯ major	A♯ minor	REJECT	REJECT
+interval	E♯ major	B♭ minor	REJECT	REJECT
+interval	E♯ major	B minor	REJECT	REJECT
+interval	E♯ major	B♯ minor	REJECT	REJECT
+interval	F♭ major	C♭ major	4	7
+interval	F♭ major	C major	4	8
+interval	F♭ major	C♯ major	4	9
+interval	F♭ major	D♭ major	5	9
+interval	F♭ major	D major	5	10
+interval	F♭ major	D♯ major	5	11
+interval	F♭ major	E♭ major	6	11
+interval	F♭ major	E major	6	12
+interval	F♭ major	E♯ major	6	13
+interval	F♭ major	F♭ major	0	0
+interval	F♭ major	F major	0	1
+interval	F♭ major	F♯ major	0	2
+interval	F♭ major	G♭ major	1	2
+interval	F♭ major	G major	1	3
+interval	F♭ major	G♯ major	1	4
+interval	F♭ major	A♭ major	2	4
+interval	F♭ major	A major	2	5
+interval	F♭ major	A♯ major	2	6
+interval	F♭ major	B♭ major	3	6
+interval	F♭ major	B major	3	7
+interval	F♭ major	B♯ major	3	8
+interval	F♭ major	C♭ minor	REJECT	REJECT
+interval	F♭ major	C minor	REJECT	REJECT
+interval	F♭ major	C♯ minor	REJECT	REJECT
+interval	F♭ major	D♭ minor	REJECT	REJECT
+interval	F♭ major	D minor	REJECT	REJECT
+interval	F♭ major	D♯ minor	REJECT	REJECT
+interval	F♭ major	E♭ minor	REJECT	REJECT
+interval	F♭ major	E minor	REJECT	REJECT
+interval	F♭ major	E♯ minor	REJECT	REJECT
+interval	F♭ major	F♭ minor	REJECT	REJECT
+interval	F♭ major	F minor	REJECT	REJECT
+interval	F♭ major	F♯ minor	REJECT	REJECT
+interval	F♭ major	G♭ minor	REJECT	REJECT
+interval	F♭ major	G minor	REJECT	REJECT
+interval	F♭ major	G♯ minor	REJECT	REJECT
+interval	F♭ major	A♭ minor	REJECT	REJECT
+interval	F♭ major	A minor	REJECT	REJECT
+interval	F♭ major	A♯ minor	REJECT	REJECT
+interval	F♭ major	B♭ minor	REJECT	REJECT
+interval	F♭ major	B minor	REJECT	REJECT
+interval	F♭ major	B♯ minor	REJECT	REJECT
+interval	F major	C♭ major	4	6
+interval	F major	C major	4	7
+interval	F major	C♯ major	4	8
+interval	F major	D♭ major	5	8
+interval	F major	D major	5	9
+interval	F major	D♯ major	5	10
+interval	F major	E♭ major	6	10
+interval	F major	E major	6	11
+interval	F major	E♯ major	6	12
+interval	F major	F♭ major	0	-1
+interval	F major	F major	0	0
+interval	F major	F♯ major	0	1
+interval	F major	G♭ major	1	1
+interval	F major	G major	1	2
+interval	F major	G♯ major	1	3
+interval	F major	A♭ major	2	3
+interval	F major	A major	2	4
+interval	F major	A♯ major	2	5
+interval	F major	B♭ major	3	5
+interval	F major	B major	3	6
+interval	F major	B♯ major	3	7
+interval	F major	C♭ minor	REJECT	REJECT
+interval	F major	C minor	REJECT	REJECT
+interval	F major	C♯ minor	REJECT	REJECT
+interval	F major	D♭ minor	REJECT	REJECT
+interval	F major	D minor	REJECT	REJECT
+interval	F major	D♯ minor	REJECT	REJECT
+interval	F major	E♭ minor	REJECT	REJECT
+interval	F major	E minor	REJECT	REJECT
+interval	F major	E♯ minor	REJECT	REJECT
+interval	F major	F♭ minor	REJECT	REJECT
+interval	F major	F minor	REJECT	REJECT
+interval	F major	F♯ minor	REJECT	REJECT
+interval	F major	G♭ minor	REJECT	REJECT
+interval	F major	G minor	REJECT	REJECT
+interval	F major	G♯ minor	REJECT	REJECT
+interval	F major	A♭ minor	REJECT	REJECT
+interval	F major	A minor	REJECT	REJECT
+interval	F major	A♯ minor	REJECT	REJECT
+interval	F major	B♭ minor	REJECT	REJECT
+interval	F major	B minor	REJECT	REJECT
+interval	F major	B♯ minor	REJECT	REJECT
+interval	F♯ major	C♭ major	4	5
+interval	F♯ major	C major	4	6
+interval	F♯ major	C♯ major	4	7
+interval	F♯ major	D♭ major	5	7
+interval	F♯ major	D major	5	8
+interval	F♯ major	D♯ major	5	9
+interval	F♯ major	E♭ major	6	9
+interval	F♯ major	E major	6	10
+interval	F♯ major	E♯ major	6	11
+interval	F♯ major	F♭ major	0	-2
+interval	F♯ major	F major	0	-1
+interval	F♯ major	F♯ major	0	0
+interval	F♯ major	G♭ major	1	0
+interval	F♯ major	G major	1	1
+interval	F♯ major	G♯ major	1	2
+interval	F♯ major	A♭ major	2	2
+interval	F♯ major	A major	2	3
+interval	F♯ major	A♯ major	2	4
+interval	F♯ major	B♭ major	3	4
+interval	F♯ major	B major	3	5
+interval	F♯ major	B♯ major	3	6
+interval	F♯ major	C♭ minor	REJECT	REJECT
+interval	F♯ major	C minor	REJECT	REJECT
+interval	F♯ major	C♯ minor	REJECT	REJECT
+interval	F♯ major	D♭ minor	REJECT	REJECT
+interval	F♯ major	D minor	REJECT	REJECT
+interval	F♯ major	D♯ minor	REJECT	REJECT
+interval	F♯ major	E♭ minor	REJECT	REJECT
+interval	F♯ major	E minor	REJECT	REJECT
+interval	F♯ major	E♯ minor	REJECT	REJECT
+interval	F♯ major	F♭ minor	REJECT	REJECT
+interval	F♯ major	F minor	REJECT	REJECT
+interval	F♯ major	F♯ minor	REJECT	REJECT
+interval	F♯ major	G♭ minor	REJECT	REJECT
+interval	F♯ major	G minor	REJECT	REJECT
+interval	F♯ major	G♯ minor	REJECT	REJECT
+interval	F♯ major	A♭ minor	REJECT	REJECT
+interval	F♯ major	A minor	REJECT	REJECT
+interval	F♯ major	A♯ minor	REJECT	REJECT
+interval	F♯ major	B♭ minor	REJECT	REJECT
+interval	F♯ major	B minor	REJECT	REJECT
+interval	F♯ major	B♯ minor	REJECT	REJECT
+interval	G♭ major	C♭ major	3	5
+interval	G♭ major	C major	3	6
+interval	G♭ major	C♯ major	3	7
+interval	G♭ major	D♭ major	4	7
+interval	G♭ major	D major	4	8
+interval	G♭ major	D♯ major	4	9
+interval	G♭ major	E♭ major	5	9
+interval	G♭ major	E major	5	10
+interval	G♭ major	E♯ major	5	11
+interval	G♭ major	F♭ major	6	10
+interval	G♭ major	F major	6	11
+interval	G♭ major	F♯ major	6	12
+interval	G♭ major	G♭ major	0	0
+interval	G♭ major	G major	0	1
+interval	G♭ major	G♯ major	0	2
+interval	G♭ major	A♭ major	1	2
+interval	G♭ major	A major	1	3
+interval	G♭ major	A♯ major	1	4
+interval	G♭ major	B♭ major	2	4
+interval	G♭ major	B major	2	5
+interval	G♭ major	B♯ major	2	6
+interval	G♭ major	C♭ minor	REJECT	REJECT
+interval	G♭ major	C minor	REJECT	REJECT
+interval	G♭ major	C♯ minor	REJECT	REJECT
+interval	G♭ major	D♭ minor	REJECT	REJECT
+interval	G♭ major	D minor	REJECT	REJECT
+interval	G♭ major	D♯ minor	REJECT	REJECT
+interval	G♭ major	E♭ minor	REJECT	REJECT
+interval	G♭ major	E minor	REJECT	REJECT
+interval	G♭ major	E♯ minor	REJECT	REJECT
+interval	G♭ major	F♭ minor	REJECT	REJECT
+interval	G♭ major	F minor	REJECT	REJECT
+interval	G♭ major	F♯ minor	REJECT	REJECT
+interval	G♭ major	G♭ minor	REJECT	REJECT
+interval	G♭ major	G minor	REJECT	REJECT
+interval	G♭ major	G♯ minor	REJECT	REJECT
+interval	G♭ major	A♭ minor	REJECT	REJECT
+interval	G♭ major	A minor	REJECT	REJECT
+interval	G♭ major	A♯ minor	REJECT	REJECT
+interval	G♭ major	B♭ minor	REJECT	REJECT
+interval	G♭ major	B minor	REJECT	REJECT
+interval	G♭ major	B♯ minor	REJECT	REJECT
+interval	G major	C♭ major	3	4
+interval	G major	C major	3	5
+interval	G major	C♯ major	3	6
+interval	G major	D♭ major	4	6
+interval	G major	D major	4	7
+interval	G major	D♯ major	4	8
+interval	G major	E♭ major	5	8
+interval	G major	E major	5	9
+interval	G major	E♯ major	5	10
+interval	G major	F♭ major	6	9
+interval	G major	F major	6	10
+interval	G major	F♯ major	6	11
+interval	G major	G♭ major	0	-1
+interval	G major	G major	0	0
+interval	G major	G♯ major	0	1
+interval	G major	A♭ major	1	1
+interval	G major	A major	1	2
+interval	G major	A♯ major	1	3
+interval	G major	B♭ major	2	3
+interval	G major	B major	2	4
+interval	G major	B♯ major	2	5
+interval	G major	C♭ minor	REJECT	REJECT
+interval	G major	C minor	REJECT	REJECT
+interval	G major	C♯ minor	REJECT	REJECT
+interval	G major	D♭ minor	REJECT	REJECT
+interval	G major	D minor	REJECT	REJECT
+interval	G major	D♯ minor	REJECT	REJECT
+interval	G major	E♭ minor	REJECT	REJECT
+interval	G major	E minor	REJECT	REJECT
+interval	G major	E♯ minor	REJECT	REJECT
+interval	G major	F♭ minor	REJECT	REJECT
+interval	G major	F minor	REJECT	REJECT
+interval	G major	F♯ minor	REJECT	REJECT
+interval	G major	G♭ minor	REJECT	REJECT
+interval	G major	G minor	REJECT	REJECT
+interval	G major	G♯ minor	REJECT	REJECT
+interval	G major	A♭ minor	REJECT	REJECT
+interval	G major	A minor	REJECT	REJECT
+interval	G major	A♯ minor	REJECT	REJECT
+interval	G major	B♭ minor	REJECT	REJECT
+interval	G major	B minor	REJECT	REJECT
+interval	G major	B♯ minor	REJECT	REJECT
+interval	G♯ major	C♭ major	3	3
+interval	G♯ major	C major	3	4
+interval	G♯ major	C♯ major	3	5
+interval	G♯ major	D♭ major	4	5
+interval	G♯ major	D major	4	6
+interval	G♯ major	D♯ major	4	7
+interval	G♯ major	E♭ major	5	7
+interval	G♯ major	E major	5	8
+interval	G♯ major	E♯ major	5	9
+interval	G♯ major	F♭ major	6	8
+interval	G♯ major	F major	6	9
+interval	G♯ major	F♯ major	6	10
+interval	G♯ major	G♭ major	0	-2
+interval	G♯ major	G major	0	-1
+interval	G♯ major	G♯ major	0	0
+interval	G♯ major	A♭ major	1	0
+interval	G♯ major	A major	1	1
+interval	G♯ major	A♯ major	1	2
+interval	G♯ major	B♭ major	2	2
+interval	G♯ major	B major	2	3
+interval	G♯ major	B♯ major	2	4
+interval	G♯ major	C♭ minor	REJECT	REJECT
+interval	G♯ major	C minor	REJECT	REJECT
+interval	G♯ major	C♯ minor	REJECT	REJECT
+interval	G♯ major	D♭ minor	REJECT	REJECT
+interval	G♯ major	D minor	REJECT	REJECT
+interval	G♯ major	D♯ minor	REJECT	REJECT
+interval	G♯ major	E♭ minor	REJECT	REJECT
+interval	G♯ major	E minor	REJECT	REJECT
+interval	G♯ major	E♯ minor	REJECT	REJECT
+interval	G♯ major	F♭ minor	REJECT	REJECT
+interval	G♯ major	F minor	REJECT	REJECT
+interval	G♯ major	F♯ minor	REJECT	REJECT
+interval	G♯ major	G♭ minor	REJECT	REJECT
+interval	G♯ major	G minor	REJECT	REJECT
+interval	G♯ major	G♯ minor	REJECT	REJECT
+interval	G♯ major	A♭ minor	REJECT	REJECT
+interval	G♯ major	A minor	REJECT	REJECT
+interval	G♯ major	A♯ minor	REJECT	REJECT
+interval	G♯ major	B♭ minor	REJECT	REJECT
+interval	G♯ major	B minor	REJECT	REJECT
+interval	G♯ major	B♯ minor	REJECT	REJECT
+interval	A♭ major	C♭ major	2	3
+interval	A♭ major	C major	2	4
+interval	A♭ major	C♯ major	2	5
+interval	A♭ major	D♭ major	3	5
+interval	A♭ major	D major	3	6
+interval	A♭ major	D♯ major	3	7
+interval	A♭ major	E♭ major	4	7
+interval	A♭ major	E major	4	8
+interval	A♭ major	E♯ major	4	9
+interval	A♭ major	F♭ major	5	8
+interval	A♭ major	F major	5	9
+interval	A♭ major	F♯ major	5	10
+interval	A♭ major	G♭ major	6	10
+interval	A♭ major	G major	6	11
+interval	A♭ major	G♯ major	6	12
+interval	A♭ major	A♭ major	0	0
+interval	A♭ major	A major	0	1
+interval	A♭ major	A♯ major	0	2
+interval	A♭ major	B♭ major	1	2
+interval	A♭ major	B major	1	3
+interval	A♭ major	B♯ major	1	4
+interval	A♭ major	C♭ minor	REJECT	REJECT
+interval	A♭ major	C minor	REJECT	REJECT
+interval	A♭ major	C♯ minor	REJECT	REJECT
+interval	A♭ major	D♭ minor	REJECT	REJECT
+interval	A♭ major	D minor	REJECT	REJECT
+interval	A♭ major	D♯ minor	REJECT	REJECT
+interval	A♭ major	E♭ minor	REJECT	REJECT
+interval	A♭ major	E minor	REJECT	REJECT
+interval	A♭ major	E♯ minor	REJECT	REJECT
+interval	A♭ major	F♭ minor	REJECT	REJECT
+interval	A♭ major	F minor	REJECT	REJECT
+interval	A♭ major	F♯ minor	REJECT	REJECT
+interval	A♭ major	G♭ minor	REJECT	REJECT
+interval	A♭ major	G minor	REJECT	REJECT
+interval	A♭ major	G♯ minor	REJECT	REJECT
+interval	A♭ major	A♭ minor	REJECT	REJECT
+interval	A♭ major	A minor	REJECT	REJECT
+interval	A♭ major	A♯ minor	REJECT	REJECT
+interval	A♭ major	B♭ minor	REJECT	REJECT
+interval	A♭ major	B minor	REJECT	REJECT
+interval	A♭ major	B♯ minor	REJECT	REJECT
+interval	A major	C♭ major	2	2
+interval	A major	C major	2	3
+interval	A major	C♯ major	2	4
+interval	A major	D♭ major	3	4
+interval	A major	D major	3	5
+interval	A major	D♯ major	3	6
+interval	A major	E♭ major	4	6
+interval	A major	E major	4	7
+interval	A major	E♯ major	4	8
+interval	A major	F♭ major	5	7
+interval	A major	F major	5	8
+interval	A major	F♯ major	5	9
+interval	A major	G♭ major	6	9
+interval	A major	G major	6	10
+interval	A major	G♯ major	6	11
+interval	A major	A♭ major	0	-1
+interval	A major	A major	0	0
+interval	A major	A♯ major	0	1
+interval	A major	B♭ major	1	1
+interval	A major	B major	1	2
+interval	A major	B♯ major	1	3
+interval	A major	C♭ minor	REJECT	REJECT
+interval	A major	C minor	REJECT	REJECT
+interval	A major	C♯ minor	REJECT	REJECT
+interval	A major	D♭ minor	REJECT	REJECT
+interval	A major	D minor	REJECT	REJECT
+interval	A major	D♯ minor	REJECT	REJECT
+interval	A major	E♭ minor	REJECT	REJECT
+interval	A major	E minor	REJECT	REJECT
+interval	A major	E♯ minor	REJECT	REJECT
+interval	A major	F♭ minor	REJECT	REJECT
+interval	A major	F minor	REJECT	REJECT
+interval	A major	F♯ minor	REJECT	REJECT
+interval	A major	G♭ minor	REJECT	REJECT
+interval	A major	G minor	REJECT	REJECT
+interval	A major	G♯ minor	REJECT	REJECT
+interval	A major	A♭ minor	REJECT	REJECT
+interval	A major	A minor	REJECT	REJECT
+interval	A major	A♯ minor	REJECT	REJECT
+interval	A major	B♭ minor	REJECT	REJECT
+interval	A major	B minor	REJECT	REJECT
+interval	A major	B♯ minor	REJECT	REJECT
+interval	A♯ major	C♭ major	2	1
+interval	A♯ major	C major	2	2
+interval	A♯ major	C♯ major	2	3
+interval	A♯ major	D♭ major	3	3
+interval	A♯ major	D major	3	4
+interval	A♯ major	D♯ major	3	5
+interval	A♯ major	E♭ major	4	5
+interval	A♯ major	E major	4	6
+interval	A♯ major	E♯ major	4	7
+interval	A♯ major	F♭ major	5	6
+interval	A♯ major	F major	5	7
+interval	A♯ major	F♯ major	5	8
+interval	A♯ major	G♭ major	6	8
+interval	A♯ major	G major	6	9
+interval	A♯ major	G♯ major	6	10
+interval	A♯ major	A♭ major	0	-2
+interval	A♯ major	A major	0	-1
+interval	A♯ major	A♯ major	0	0
+interval	A♯ major	B♭ major	1	0
+interval	A♯ major	B major	1	1
+interval	A♯ major	B♯ major	1	2
+interval	A♯ major	C♭ minor	REJECT	REJECT
+interval	A♯ major	C minor	REJECT	REJECT
+interval	A♯ major	C♯ minor	REJECT	REJECT
+interval	A♯ major	D♭ minor	REJECT	REJECT
+interval	A♯ major	D minor	REJECT	REJECT
+interval	A♯ major	D♯ minor	REJECT	REJECT
+interval	A♯ major	E♭ minor	REJECT	REJECT
+interval	A♯ major	E minor	REJECT	REJECT
+interval	A♯ major	E♯ minor	REJECT	REJECT
+interval	A♯ major	F♭ minor	REJECT	REJECT
+interval	A♯ major	F minor	REJECT	REJECT
+interval	A♯ major	F♯ minor	REJECT	REJECT
+interval	A♯ major	G♭ minor	REJECT	REJECT
+interval	A♯ major	G minor	REJECT	REJECT
+interval	A♯ major	G♯ minor	REJECT	REJECT
+interval	A♯ major	A♭ minor	REJECT	REJECT
+interval	A♯ major	A minor	REJECT	REJECT
+interval	A♯ major	A♯ minor	REJECT	REJECT
+interval	A♯ major	B♭ minor	REJECT	REJECT
+interval	A♯ major	B minor	REJECT	REJECT
+interval	A♯ major	B♯ minor	REJECT	REJECT
+interval	B♭ major	C♭ major	1	1
+interval	B♭ major	C major	1	2
+interval	B♭ major	C♯ major	1	3
+interval	B♭ major	D♭ major	2	3
+interval	B♭ major	D major	2	4
+interval	B♭ major	D♯ major	2	5
+interval	B♭ major	E♭ major	3	5
+interval	B♭ major	E major	3	6
+interval	B♭ major	E♯ major	3	7
+interval	B♭ major	F♭ major	4	6
+interval	B♭ major	F major	4	7
+interval	B♭ major	F♯ major	4	8
+interval	B♭ major	G♭ major	5	8
+interval	B♭ major	G major	5	9
+interval	B♭ major	G♯ major	5	10
+interval	B♭ major	A♭ major	6	10
+interval	B♭ major	A major	6	11
+interval	B♭ major	A♯ major	6	12
+interval	B♭ major	B♭ major	0	0
+interval	B♭ major	B major	0	1
+interval	B♭ major	B♯ major	0	2
+interval	B♭ major	C♭ minor	REJECT	REJECT
+interval	B♭ major	C minor	REJECT	REJECT
+interval	B♭ major	C♯ minor	REJECT	REJECT
+interval	B♭ major	D♭ minor	REJECT	REJECT
+interval	B♭ major	D minor	REJECT	REJECT
+interval	B♭ major	D♯ minor	REJECT	REJECT
+interval	B♭ major	E♭ minor	REJECT	REJECT
+interval	B♭ major	E minor	REJECT	REJECT
+interval	B♭ major	E♯ minor	REJECT	REJECT
+interval	B♭ major	F♭ minor	REJECT	REJECT
+interval	B♭ major	F minor	REJECT	REJECT
+interval	B♭ major	F♯ minor	REJECT	REJECT
+interval	B♭ major	G♭ minor	REJECT	REJECT
+interval	B♭ major	G minor	REJECT	REJECT
+interval	B♭ major	G♯ minor	REJECT	REJECT
+interval	B♭ major	A♭ minor	REJECT	REJECT
+interval	B♭ major	A minor	REJECT	REJECT
+interval	B♭ major	A♯ minor	REJECT	REJECT
+interval	B♭ major	B♭ minor	REJECT	REJECT
+interval	B♭ major	B minor	REJECT	REJECT
+interval	B♭ major	B♯ minor	REJECT	REJECT
+interval	B major	C♭ major	1	0
+interval	B major	C major	1	1
+interval	B major	C♯ major	1	2
+interval	B major	D♭ major	2	2
+interval	B major	D major	2	3
+interval	B major	D♯ major	2	4
+interval	B major	E♭ major	3	4
+interval	B major	E major	3	5
+interval	B major	E♯ major	3	6
+interval	B major	F♭ major	4	5
+interval	B major	F major	4	6
+interval	B major	F♯ major	4	7
+interval	B major	G♭ major	5	7
+interval	B major	G major	5	8
+interval	B major	G♯ major	5	9
+interval	B major	A♭ major	6	9
+interval	B major	A major	6	10
+interval	B major	A♯ major	6	11
+interval	B major	B♭ major	0	-1
+interval	B major	B major	0	0
+interval	B major	B♯ major	0	1
+interval	B major	C♭ minor	REJECT	REJECT
+interval	B major	C minor	REJECT	REJECT
+interval	B major	C♯ minor	REJECT	REJECT
+interval	B major	D♭ minor	REJECT	REJECT
+interval	B major	D minor	REJECT	REJECT
+interval	B major	D♯ minor	REJECT	REJECT
+interval	B major	E♭ minor	REJECT	REJECT
+interval	B major	E minor	REJECT	REJECT
+interval	B major	E♯ minor	REJECT	REJECT
+interval	B major	F♭ minor	REJECT	REJECT
+interval	B major	F minor	REJECT	REJECT
+interval	B major	F♯ minor	REJECT	REJECT
+interval	B major	G♭ minor	REJECT	REJECT
+interval	B major	G minor	REJECT	REJECT
+interval	B major	G♯ minor	REJECT	REJECT
+interval	B major	A♭ minor	REJECT	REJECT
+interval	B major	A minor	REJECT	REJECT
+interval	B major	A♯ minor	REJECT	REJECT
+interval	B major	B♭ minor	REJECT	REJECT
+interval	B major	B minor	REJECT	REJECT
+interval	B major	B♯ minor	REJECT	REJECT
+interval	B♯ major	C♭ major	1	-1
+interval	B♯ major	C major	1	0
+interval	B♯ major	C♯ major	1	1
+interval	B♯ major	D♭ major	2	1
+interval	B♯ major	D major	2	2
+interval	B♯ major	D♯ major	2	3
+interval	B♯ major	E♭ major	3	3
+interval	B♯ major	E major	3	4
+interval	B♯ major	E♯ major	3	5
+interval	B♯ major	F♭ major	4	4
+interval	B♯ major	F major	4	5
+interval	B♯ major	F♯ major	4	6
+interval	B♯ major	G♭ major	5	6
+interval	B♯ major	G major	5	7
+interval	B♯ major	G♯ major	5	8
+interval	B♯ major	A♭ major	6	8
+interval	B♯ major	A major	6	9
+interval	B♯ major	A♯ major	6	10
+interval	B♯ major	B♭ major	0	-2
+interval	B♯ major	B major	0	-1
+interval	B♯ major	B♯ major	0	0
+interval	B♯ major	C♭ minor	REJECT	REJECT
+interval	B♯ major	C minor	REJECT	REJECT
+interval	B♯ major	C♯ minor	REJECT	REJECT
+interval	B♯ major	D♭ minor	REJECT	REJECT
+interval	B♯ major	D minor	REJECT	REJECT
+interval	B♯ major	D♯ minor	REJECT	REJECT
+interval	B♯ major	E♭ minor	REJECT	REJECT
+interval	B♯ major	E minor	REJECT	REJECT
+interval	B♯ major	E♯ minor	REJECT	REJECT
+interval	B♯ major	F♭ minor	REJECT	REJECT
+interval	B♯ major	F minor	REJECT	REJECT
+interval	B♯ major	F♯ minor	REJECT	REJECT
+interval	B♯ major	G♭ minor	REJECT	REJECT
+interval	B♯ major	G minor	REJECT	REJECT
+interval	B♯ major	G♯ minor	REJECT	REJECT
+interval	B♯ major	A♭ minor	REJECT	REJECT
+interval	B♯ major	A minor	REJECT	REJECT
+interval	B♯ major	A♯ minor	REJECT	REJECT
+interval	B♯ major	B♭ minor	REJECT	REJECT
+interval	B♯ major	B minor	REJECT	REJECT
+interval	B♯ major	B♯ minor	REJECT	REJECT
+interval	C♭ minor	C♭ major	REJECT	REJECT
+interval	C♭ minor	C major	REJECT	REJECT
+interval	C♭ minor	C♯ major	REJECT	REJECT
+interval	C♭ minor	D♭ major	REJECT	REJECT
+interval	C♭ minor	D major	REJECT	REJECT
+interval	C♭ minor	D♯ major	REJECT	REJECT
+interval	C♭ minor	E♭ major	REJECT	REJECT
+interval	C♭ minor	E major	REJECT	REJECT
+interval	C♭ minor	E♯ major	REJECT	REJECT
+interval	C♭ minor	F♭ major	REJECT	REJECT
+interval	C♭ minor	F major	REJECT	REJECT
+interval	C♭ minor	F♯ major	REJECT	REJECT
+interval	C♭ minor	G♭ major	REJECT	REJECT
+interval	C♭ minor	G major	REJECT	REJECT
+interval	C♭ minor	G♯ major	REJECT	REJECT
+interval	C♭ minor	A♭ major	REJECT	REJECT
+interval	C♭ minor	A major	REJECT	REJECT
+interval	C♭ minor	A♯ major	REJECT	REJECT
+interval	C♭ minor	B♭ major	REJECT	REJECT
+interval	C♭ minor	B major	REJECT	REJECT
+interval	C♭ minor	B♯ major	REJECT	REJECT
+interval	C♭ minor	C♭ minor	0	0
+interval	C♭ minor	C minor	0	1
+interval	C♭ minor	C♯ minor	0	2
+interval	C♭ minor	D♭ minor	1	2
+interval	C♭ minor	D minor	1	3
+interval	C♭ minor	D♯ minor	1	4
+interval	C♭ minor	E♭ minor	2	4
+interval	C♭ minor	E minor	2	5
+interval	C♭ minor	E♯ minor	2	6
+interval	C♭ minor	F♭ minor	3	5
+interval	C♭ minor	F minor	3	6
+interval	C♭ minor	F♯ minor	3	7
+interval	C♭ minor	G♭ minor	4	7
+interval	C♭ minor	G minor	4	8
+interval	C♭ minor	G♯ minor	4	9
+interval	C♭ minor	A♭ minor	5	9
+interval	C♭ minor	A minor	5	10
+interval	C♭ minor	A♯ minor	5	11
+interval	C♭ minor	B♭ minor	6	11
+interval	C♭ minor	B minor	6	12
+interval	C♭ minor	B♯ minor	6	13
+interval	C minor	C♭ major	REJECT	REJECT
+interval	C minor	C major	REJECT	REJECT
+interval	C minor	C♯ major	REJECT	REJECT
+interval	C minor	D♭ major	REJECT	REJECT
+interval	C minor	D major	REJECT	REJECT
+interval	C minor	D♯ major	REJECT	REJECT
+interval	C minor	E♭ major	REJECT	REJECT
+interval	C minor	E major	REJECT	REJECT
+interval	C minor	E♯ major	REJECT	REJECT
+interval	C minor	F♭ major	REJECT	REJECT
+interval	C minor	F major	REJECT	REJECT
+interval	C minor	F♯ major	REJECT	REJECT
+interval	C minor	G♭ major	REJECT	REJECT
+interval	C minor	G major	REJECT	REJECT
+interval	C minor	G♯ major	REJECT	REJECT
+interval	C minor	A♭ major	REJECT	REJECT
+interval	C minor	A major	REJECT	REJECT
+interval	C minor	A♯ major	REJECT	REJECT
+interval	C minor	B♭ major	REJECT	REJECT
+interval	C minor	B major	REJECT	REJECT
+interval	C minor	B♯ major	REJECT	REJECT
+interval	C minor	C♭ minor	0	-1
+interval	C minor	C minor	0	0
+interval	C minor	C♯ minor	0	1
+interval	C minor	D♭ minor	1	1
+interval	C minor	D minor	1	2
+interval	C minor	D♯ minor	1	3
+interval	C minor	E♭ minor	2	3
+interval	C minor	E minor	2	4
+interval	C minor	E♯ minor	2	5
+interval	C minor	F♭ minor	3	4
+interval	C minor	F minor	3	5
+interval	C minor	F♯ minor	3	6
+interval	C minor	G♭ minor	4	6
+interval	C minor	G minor	4	7
+interval	C minor	G♯ minor	4	8
+interval	C minor	A♭ minor	5	8
+interval	C minor	A minor	5	9
+interval	C minor	A♯ minor	5	10
+interval	C minor	B♭ minor	6	10
+interval	C minor	B minor	6	11
+interval	C minor	B♯ minor	6	12
+interval	C♯ minor	C♭ major	REJECT	REJECT
+interval	C♯ minor	C major	REJECT	REJECT
+interval	C♯ minor	C♯ major	REJECT	REJECT
+interval	C♯ minor	D♭ major	REJECT	REJECT
+interval	C♯ minor	D major	REJECT	REJECT
+interval	C♯ minor	D♯ major	REJECT	REJECT
+interval	C♯ minor	E♭ major	REJECT	REJECT
+interval	C♯ minor	E major	REJECT	REJECT
+interval	C♯ minor	E♯ major	REJECT	REJECT
+interval	C♯ minor	F♭ major	REJECT	REJECT
+interval	C♯ minor	F major	REJECT	REJECT
+interval	C♯ minor	F♯ major	REJECT	REJECT
+interval	C♯ minor	G♭ major	REJECT	REJECT
+interval	C♯ minor	G major	REJECT	REJECT
+interval	C♯ minor	G♯ major	REJECT	REJECT
+interval	C♯ minor	A♭ major	REJECT	REJECT
+interval	C♯ minor	A major	REJECT	REJECT
+interval	C♯ minor	A♯ major	REJECT	REJECT
+interval	C♯ minor	B♭ major	REJECT	REJECT
+interval	C♯ minor	B major	REJECT	REJECT
+interval	C♯ minor	B♯ major	REJECT	REJECT
+interval	C♯ minor	C♭ minor	0	-2
+interval	C♯ minor	C minor	0	-1
+interval	C♯ minor	C♯ minor	0	0
+interval	C♯ minor	D♭ minor	1	0
+interval	C♯ minor	D minor	1	1
+interval	C♯ minor	D♯ minor	1	2
+interval	C♯ minor	E♭ minor	2	2
+interval	C♯ minor	E minor	2	3
+interval	C♯ minor	E♯ minor	2	4
+interval	C♯ minor	F♭ minor	3	3
+interval	C♯ minor	F minor	3	4
+interval	C♯ minor	F♯ minor	3	5
+interval	C♯ minor	G♭ minor	4	5
+interval	C♯ minor	G minor	4	6
+interval	C♯ minor	G♯ minor	4	7
+interval	C♯ minor	A♭ minor	5	7
+interval	C♯ minor	A minor	5	8
+interval	C♯ minor	A♯ minor	5	9
+interval	C♯ minor	B♭ minor	6	9
+interval	C♯ minor	B minor	6	10
+interval	C♯ minor	B♯ minor	6	11
+interval	D♭ minor	C♭ major	REJECT	REJECT
+interval	D♭ minor	C major	REJECT	REJECT
+interval	D♭ minor	C♯ major	REJECT	REJECT
+interval	D♭ minor	D♭ major	REJECT	REJECT
+interval	D♭ minor	D major	REJECT	REJECT
+interval	D♭ minor	D♯ major	REJECT	REJECT
+interval	D♭ minor	E♭ major	REJECT	REJECT
+interval	D♭ minor	E major	REJECT	REJECT
+interval	D♭ minor	E♯ major	REJECT	REJECT
+interval	D♭ minor	F♭ major	REJECT	REJECT
+interval	D♭ minor	F major	REJECT	REJECT
+interval	D♭ minor	F♯ major	REJECT	REJECT
+interval	D♭ minor	G♭ major	REJECT	REJECT
+interval	D♭ minor	G major	REJECT	REJECT
+interval	D♭ minor	G♯ major	REJECT	REJECT
+interval	D♭ minor	A♭ major	REJECT	REJECT
+interval	D♭ minor	A major	REJECT	REJECT
+interval	D♭ minor	A♯ major	REJECT	REJECT
+interval	D♭ minor	B♭ major	REJECT	REJECT
+interval	D♭ minor	B major	REJECT	REJECT
+interval	D♭ minor	B♯ major	REJECT	REJECT
+interval	D♭ minor	C♭ minor	6	10
+interval	D♭ minor	C minor	6	11
+interval	D♭ minor	C♯ minor	6	12
+interval	D♭ minor	D♭ minor	0	0
+interval	D♭ minor	D minor	0	1
+interval	D♭ minor	D♯ minor	0	2
+interval	D♭ minor	E♭ minor	1	2
+interval	D♭ minor	E minor	1	3
+interval	D♭ minor	E♯ minor	1	4
+interval	D♭ minor	F♭ minor	2	3
+interval	D♭ minor	F minor	2	4
+interval	D♭ minor	F♯ minor	2	5
+interval	D♭ minor	G♭ minor	3	5
+interval	D♭ minor	G minor	3	6
+interval	D♭ minor	G♯ minor	3	7
+interval	D♭ minor	A♭ minor	4	7
+interval	D♭ minor	A minor	4	8
+interval	D♭ minor	A♯ minor	4	9
+interval	D♭ minor	B♭ minor	5	9
+interval	D♭ minor	B minor	5	10
+interval	D♭ minor	B♯ minor	5	11
+interval	D minor	C♭ major	REJECT	REJECT
+interval	D minor	C major	REJECT	REJECT
+interval	D minor	C♯ major	REJECT	REJECT
+interval	D minor	D♭ major	REJECT	REJECT
+interval	D minor	D major	REJECT	REJECT
+interval	D minor	D♯ major	REJECT	REJECT
+interval	D minor	E♭ major	REJECT	REJECT
+interval	D minor	E major	REJECT	REJECT
+interval	D minor	E♯ major	REJECT	REJECT
+interval	D minor	F♭ major	REJECT	REJECT
+interval	D minor	F major	REJECT	REJECT
+interval	D minor	F♯ major	REJECT	REJECT
+interval	D minor	G♭ major	REJECT	REJECT
+interval	D minor	G major	REJECT	REJECT
+interval	D minor	G♯ major	REJECT	REJECT
+interval	D minor	A♭ major	REJECT	REJECT
+interval	D minor	A major	REJECT	REJECT
+interval	D minor	A♯ major	REJECT	REJECT
+interval	D minor	B♭ major	REJECT	REJECT
+interval	D minor	B major	REJECT	REJECT
+interval	D minor	B♯ major	REJECT	REJECT
+interval	D minor	C♭ minor	6	9
+interval	D minor	C minor	6	10
+interval	D minor	C♯ minor	6	11
+interval	D minor	D♭ minor	0	-1
+interval	D minor	D minor	0	0
+interval	D minor	D♯ minor	0	1
+interval	D minor	E♭ minor	1	1
+interval	D minor	E minor	1	2
+interval	D minor	E♯ minor	1	3
+interval	D minor	F♭ minor	2	2
+interval	D minor	F minor	2	3
+interval	D minor	F♯ minor	2	4
+interval	D minor	G♭ minor	3	4
+interval	D minor	G minor	3	5
+interval	D minor	G♯ minor	3	6
+interval	D minor	A♭ minor	4	6
+interval	D minor	A minor	4	7
+interval	D minor	A♯ minor	4	8
+interval	D minor	B♭ minor	5	8
+interval	D minor	B minor	5	9
+interval	D minor	B♯ minor	5	10
+interval	D♯ minor	C♭ major	REJECT	REJECT
+interval	D♯ minor	C major	REJECT	REJECT
+interval	D♯ minor	C♯ major	REJECT	REJECT
+interval	D♯ minor	D♭ major	REJECT	REJECT
+interval	D♯ minor	D major	REJECT	REJECT
+interval	D♯ minor	D♯ major	REJECT	REJECT
+interval	D♯ minor	E♭ major	REJECT	REJECT
+interval	D♯ minor	E major	REJECT	REJECT
+interval	D♯ minor	E♯ major	REJECT	REJECT
+interval	D♯ minor	F♭ major	REJECT	REJECT
+interval	D♯ minor	F major	REJECT	REJECT
+interval	D♯ minor	F♯ major	REJECT	REJECT
+interval	D♯ minor	G♭ major	REJECT	REJECT
+interval	D♯ minor	G major	REJECT	REJECT
+interval	D♯ minor	G♯ major	REJECT	REJECT
+interval	D♯ minor	A♭ major	REJECT	REJECT
+interval	D♯ minor	A major	REJECT	REJECT
+interval	D♯ minor	A♯ major	REJECT	REJECT
+interval	D♯ minor	B♭ major	REJECT	REJECT
+interval	D♯ minor	B major	REJECT	REJECT
+interval	D♯ minor	B♯ major	REJECT	REJECT
+interval	D♯ minor	C♭ minor	6	8
+interval	D♯ minor	C minor	6	9
+interval	D♯ minor	C♯ minor	6	10
+interval	D♯ minor	D♭ minor	0	-2
+interval	D♯ minor	D minor	0	-1
+interval	D♯ minor	D♯ minor	0	0
+interval	D♯ minor	E♭ minor	1	0
+interval	D♯ minor	E minor	1	1
+interval	D♯ minor	E♯ minor	1	2
+interval	D♯ minor	F♭ minor	2	1
+interval	D♯ minor	F minor	2	2
+interval	D♯ minor	F♯ minor	2	3
+interval	D♯ minor	G♭ minor	3	3
+interval	D♯ minor	G minor	3	4
+interval	D♯ minor	G♯ minor	3	5
+interval	D♯ minor	A♭ minor	4	5
+interval	D♯ minor	A minor	4	6
+interval	D♯ minor	A♯ minor	4	7
+interval	D♯ minor	B♭ minor	5	7
+interval	D♯ minor	B minor	5	8
+interval	D♯ minor	B♯ minor	5	9
+interval	E♭ minor	C♭ major	REJECT	REJECT
+interval	E♭ minor	C major	REJECT	REJECT
+interval	E♭ minor	C♯ major	REJECT	REJECT
+interval	E♭ minor	D♭ major	REJECT	REJECT
+interval	E♭ minor	D major	REJECT	REJECT
+interval	E♭ minor	D♯ major	REJECT	REJECT
+interval	E♭ minor	E♭ major	REJECT	REJECT
+interval	E♭ minor	E major	REJECT	REJECT
+interval	E♭ minor	E♯ major	REJECT	REJECT
+interval	E♭ minor	F♭ major	REJECT	REJECT
+interval	E♭ minor	F major	REJECT	REJECT
+interval	E♭ minor	F♯ major	REJECT	REJECT
+interval	E♭ minor	G♭ major	REJECT	REJECT
+interval	E♭ minor	G major	REJECT	REJECT
+interval	E♭ minor	G♯ major	REJECT	REJECT
+interval	E♭ minor	A♭ major	REJECT	REJECT
+interval	E♭ minor	A major	REJECT	REJECT
+interval	E♭ minor	A♯ major	REJECT	REJECT
+interval	E♭ minor	B♭ major	REJECT	REJECT
+interval	E♭ minor	B major	REJECT	REJECT
+interval	E♭ minor	B♯ major	REJECT	REJECT
+interval	E♭ minor	C♭ minor	5	8
+interval	E♭ minor	C minor	5	9
+interval	E♭ minor	C♯ minor	5	10
+interval	E♭ minor	D♭ minor	6	10
+interval	E♭ minor	D minor	6	11
+interval	E♭ minor	D♯ minor	6	12
+interval	E♭ minor	E♭ minor	0	0
+interval	E♭ minor	E minor	0	1
+interval	E♭ minor	E♯ minor	0	2
+interval	E♭ minor	F♭ minor	1	1
+interval	E♭ minor	F minor	1	2
+interval	E♭ minor	F♯ minor	1	3
+interval	E♭ minor	G♭ minor	2	3
+interval	E♭ minor	G minor	2	4
+interval	E♭ minor	G♯ minor	2	5
+interval	E♭ minor	A♭ minor	3	5
+interval	E♭ minor	A minor	3	6
+interval	E♭ minor	A♯ minor	3	7
+interval	E♭ minor	B♭ minor	4	7
+interval	E♭ minor	B minor	4	8
+interval	E♭ minor	B♯ minor	4	9
+interval	E minor	C♭ major	REJECT	REJECT
+interval	E minor	C major	REJECT	REJECT
+interval	E minor	C♯ major	REJECT	REJECT
+interval	E minor	D♭ major	REJECT	REJECT
+interval	E minor	D major	REJECT	REJECT
+interval	E minor	D♯ major	REJECT	REJECT
+interval	E minor	E♭ major	REJECT	REJECT
+interval	E minor	E major	REJECT	REJECT
+interval	E minor	E♯ major	REJECT	REJECT
+interval	E minor	F♭ major	REJECT	REJECT
+interval	E minor	F major	REJECT	REJECT
+interval	E minor	F♯ major	REJECT	REJECT
+interval	E minor	G♭ major	REJECT	REJECT
+interval	E minor	G major	REJECT	REJECT
+interval	E minor	G♯ major	REJECT	REJECT
+interval	E minor	A♭ major	REJECT	REJECT
+interval	E minor	A major	REJECT	REJECT
+interval	E minor	A♯ major	REJECT	REJECT
+interval	E minor	B♭ major	REJECT	REJECT
+interval	E minor	B major	REJECT	REJECT
+interval	E minor	B♯ major	REJECT	REJECT
+interval	E minor	C♭ minor	5	7
+interval	E minor	C minor	5	8
+interval	E minor	C♯ minor	5	9
+interval	E minor	D♭ minor	6	9
+interval	E minor	D minor	6	10
+interval	E minor	D♯ minor	6	11
+interval	E minor	E♭ minor	0	-1
+interval	E minor	E minor	0	0
+interval	E minor	E♯ minor	0	1
+interval	E minor	F♭ minor	1	0
+interval	E minor	F minor	1	1
+interval	E minor	F♯ minor	1	2
+interval	E minor	G♭ minor	2	2
+interval	E minor	G minor	2	3
+interval	E minor	G♯ minor	2	4
+interval	E minor	A♭ minor	3	4
+interval	E minor	A minor	3	5
+interval	E minor	A♯ minor	3	6
+interval	E minor	B♭ minor	4	6
+interval	E minor	B minor	4	7
+interval	E minor	B♯ minor	4	8
+interval	E♯ minor	C♭ major	REJECT	REJECT
+interval	E♯ minor	C major	REJECT	REJECT
+interval	E♯ minor	C♯ major	REJECT	REJECT
+interval	E♯ minor	D♭ major	REJECT	REJECT
+interval	E♯ minor	D major	REJECT	REJECT
+interval	E♯ minor	D♯ major	REJECT	REJECT
+interval	E♯ minor	E♭ major	REJECT	REJECT
+interval	E♯ minor	E major	REJECT	REJECT
+interval	E♯ minor	E♯ major	REJECT	REJECT
+interval	E♯ minor	F♭ major	REJECT	REJECT
+interval	E♯ minor	F major	REJECT	REJECT
+interval	E♯ minor	F♯ major	REJECT	REJECT
+interval	E♯ minor	G♭ major	REJECT	REJECT
+interval	E♯ minor	G major	REJECT	REJECT
+interval	E♯ minor	G♯ major	REJECT	REJECT
+interval	E♯ minor	A♭ major	REJECT	REJECT
+interval	E♯ minor	A major	REJECT	REJECT
+interval	E♯ minor	A♯ major	REJECT	REJECT
+interval	E♯ minor	B♭ major	REJECT	REJECT
+interval	E♯ minor	B major	REJECT	REJECT
+interval	E♯ minor	B♯ major	REJECT	REJECT
+interval	E♯ minor	C♭ minor	5	6
+interval	E♯ minor	C minor	5	7
+interval	E♯ minor	C♯ minor	5	8
+interval	E♯ minor	D♭ minor	6	8
+interval	E♯ minor	D minor	6	9
+interval	E♯ minor	D♯ minor	6	10
+interval	E♯ minor	E♭ minor	0	-2
+interval	E♯ minor	E minor	0	-1
+interval	E♯ minor	E♯ minor	0	0
+interval	E♯ minor	F♭ minor	1	-1
+interval	E♯ minor	F minor	1	0
+interval	E♯ minor	F♯ minor	1	1
+interval	E♯ minor	G♭ minor	2	1
+interval	E♯ minor	G minor	2	2
+interval	E♯ minor	G♯ minor	2	3
+interval	E♯ minor	A♭ minor	3	3
+interval	E♯ minor	A minor	3	4
+interval	E♯ minor	A♯ minor	3	5
+interval	E♯ minor	B♭ minor	4	5
+interval	E♯ minor	B minor	4	6
+interval	E♯ minor	B♯ minor	4	7
+interval	F♭ minor	C♭ major	REJECT	REJECT
+interval	F♭ minor	C major	REJECT	REJECT
+interval	F♭ minor	C♯ major	REJECT	REJECT
+interval	F♭ minor	D♭ major	REJECT	REJECT
+interval	F♭ minor	D major	REJECT	REJECT
+interval	F♭ minor	D♯ major	REJECT	REJECT
+interval	F♭ minor	E♭ major	REJECT	REJECT
+interval	F♭ minor	E major	REJECT	REJECT
+interval	F♭ minor	E♯ major	REJECT	REJECT
+interval	F♭ minor	F♭ major	REJECT	REJECT
+interval	F♭ minor	F major	REJECT	REJECT
+interval	F♭ minor	F♯ major	REJECT	REJECT
+interval	F♭ minor	G♭ major	REJECT	REJECT
+interval	F♭ minor	G major	REJECT	REJECT
+interval	F♭ minor	G♯ major	REJECT	REJECT
+interval	F♭ minor	A♭ major	REJECT	REJECT
+interval	F♭ minor	A major	REJECT	REJECT
+interval	F♭ minor	A♯ major	REJECT	REJECT
+interval	F♭ minor	B♭ major	REJECT	REJECT
+interval	F♭ minor	B major	REJECT	REJECT
+interval	F♭ minor	B♯ major	REJECT	REJECT
+interval	F♭ minor	C♭ minor	4	7
+interval	F♭ minor	C minor	4	8
+interval	F♭ minor	C♯ minor	4	9
+interval	F♭ minor	D♭ minor	5	9
+interval	F♭ minor	D minor	5	10
+interval	F♭ minor	D♯ minor	5	11
+interval	F♭ minor	E♭ minor	6	11
+interval	F♭ minor	E minor	6	12
+interval	F♭ minor	E♯ minor	6	13
+interval	F♭ minor	F♭ minor	0	0
+interval	F♭ minor	F minor	0	1
+interval	F♭ minor	F♯ minor	0	2
+interval	F♭ minor	G♭ minor	1	2
+interval	F♭ minor	G minor	1	3
+interval	F♭ minor	G♯ minor	1	4
+interval	F♭ minor	A♭ minor	2	4
+interval	F♭ minor	A minor	2	5
+interval	F♭ minor	A♯ minor	2	6
+interval	F♭ minor	B♭ minor	3	6
+interval	F♭ minor	B minor	3	7
+interval	F♭ minor	B♯ minor	3	8
+interval	F minor	C♭ major	REJECT	REJECT
+interval	F minor	C major	REJECT	REJECT
+interval	F minor	C♯ major	REJECT	REJECT
+interval	F minor	D♭ major	REJECT	REJECT
+interval	F minor	D major	REJECT	REJECT
+interval	F minor	D♯ major	REJECT	REJECT
+interval	F minor	E♭ major	REJECT	REJECT
+interval	F minor	E major	REJECT	REJECT
+interval	F minor	E♯ major	REJECT	REJECT
+interval	F minor	F♭ major	REJECT	REJECT
+interval	F minor	F major	REJECT	REJECT
+interval	F minor	F♯ major	REJECT	REJECT
+interval	F minor	G♭ major	REJECT	REJECT
+interval	F minor	G major	REJECT	REJECT
+interval	F minor	G♯ major	REJECT	REJECT
+interval	F minor	A♭ major	REJECT	REJECT
+interval	F minor	A major	REJECT	REJECT
+interval	F minor	A♯ major	REJECT	REJECT
+interval	F minor	B♭ major	REJECT	REJECT
+interval	F minor	B major	REJECT	REJECT
+interval	F minor	B♯ major	REJECT	REJECT
+interval	F minor	C♭ minor	4	6
+interval	F minor	C minor	4	7
+interval	F minor	C♯ minor	4	8
+interval	F minor	D♭ minor	5	8
+interval	F minor	D minor	5	9
+interval	F minor	D♯ minor	5	10
+interval	F minor	E♭ minor	6	10
+interval	F minor	E minor	6	11
+interval	F minor	E♯ minor	6	12
+interval	F minor	F♭ minor	0	-1
+interval	F minor	F minor	0	0
+interval	F minor	F♯ minor	0	1
+interval	F minor	G♭ minor	1	1
+interval	F minor	G minor	1	2
+interval	F minor	G♯ minor	1	3
+interval	F minor	A♭ minor	2	3
+interval	F minor	A minor	2	4
+interval	F minor	A♯ minor	2	5
+interval	F minor	B♭ minor	3	5
+interval	F minor	B minor	3	6
+interval	F minor	B♯ minor	3	7
+interval	F♯ minor	C♭ major	REJECT	REJECT
+interval	F♯ minor	C major	REJECT	REJECT
+interval	F♯ minor	C♯ major	REJECT	REJECT
+interval	F♯ minor	D♭ major	REJECT	REJECT
+interval	F♯ minor	D major	REJECT	REJECT
+interval	F♯ minor	D♯ major	REJECT	REJECT
+interval	F♯ minor	E♭ major	REJECT	REJECT
+interval	F♯ minor	E major	REJECT	REJECT
+interval	F♯ minor	E♯ major	REJECT	REJECT
+interval	F♯ minor	F♭ major	REJECT	REJECT
+interval	F♯ minor	F major	REJECT	REJECT
+interval	F♯ minor	F♯ major	REJECT	REJECT
+interval	F♯ minor	G♭ major	REJECT	REJECT
+interval	F♯ minor	G major	REJECT	REJECT
+interval	F♯ minor	G♯ major	REJECT	REJECT
+interval	F♯ minor	A♭ major	REJECT	REJECT
+interval	F♯ minor	A major	REJECT	REJECT
+interval	F♯ minor	A♯ major	REJECT	REJECT
+interval	F♯ minor	B♭ major	REJECT	REJECT
+interval	F♯ minor	B major	REJECT	REJECT
+interval	F♯ minor	B♯ major	REJECT	REJECT
+interval	F♯ minor	C♭ minor	4	5
+interval	F♯ minor	C minor	4	6
+interval	F♯ minor	C♯ minor	4	7
+interval	F♯ minor	D♭ minor	5	7
+interval	F♯ minor	D minor	5	8
+interval	F♯ minor	D♯ minor	5	9
+interval	F♯ minor	E♭ minor	6	9
+interval	F♯ minor	E minor	6	10
+interval	F♯ minor	E♯ minor	6	11
+interval	F♯ minor	F♭ minor	0	-2
+interval	F♯ minor	F minor	0	-1
+interval	F♯ minor	F♯ minor	0	0
+interval	F♯ minor	G♭ minor	1	0
+interval	F♯ minor	G minor	1	1
+interval	F♯ minor	G♯ minor	1	2
+interval	F♯ minor	A♭ minor	2	2
+interval	F♯ minor	A minor	2	3
+interval	F♯ minor	A♯ minor	2	4
+interval	F♯ minor	B♭ minor	3	4
+interval	F♯ minor	B minor	3	5
+interval	F♯ minor	B♯ minor	3	6
+interval	G♭ minor	C♭ major	REJECT	REJECT
+interval	G♭ minor	C major	REJECT	REJECT
+interval	G♭ minor	C♯ major	REJECT	REJECT
+interval	G♭ minor	D♭ major	REJECT	REJECT
+interval	G♭ minor	D major	REJECT	REJECT
+interval	G♭ minor	D♯ major	REJECT	REJECT
+interval	G♭ minor	E♭ major	REJECT	REJECT
+interval	G♭ minor	E major	REJECT	REJECT
+interval	G♭ minor	E♯ major	REJECT	REJECT
+interval	G♭ minor	F♭ major	REJECT	REJECT
+interval	G♭ minor	F major	REJECT	REJECT
+interval	G♭ minor	F♯ major	REJECT	REJECT
+interval	G♭ minor	G♭ major	REJECT	REJECT
+interval	G♭ minor	G major	REJECT	REJECT
+interval	G♭ minor	G♯ major	REJECT	REJECT
+interval	G♭ minor	A♭ major	REJECT	REJECT
+interval	G♭ minor	A major	REJECT	REJECT
+interval	G♭ minor	A♯ major	REJECT	REJECT
+interval	G♭ minor	B♭ major	REJECT	REJECT
+interval	G♭ minor	B major	REJECT	REJECT
+interval	G♭ minor	B♯ major	REJECT	REJECT
+interval	G♭ minor	C♭ minor	3	5
+interval	G♭ minor	C minor	3	6
+interval	G♭ minor	C♯ minor	3	7
+interval	G♭ minor	D♭ minor	4	7
+interval	G♭ minor	D minor	4	8
+interval	G♭ minor	D♯ minor	4	9
+interval	G♭ minor	E♭ minor	5	9
+interval	G♭ minor	E minor	5	10
+interval	G♭ minor	E♯ minor	5	11
+interval	G♭ minor	F♭ minor	6	10
+interval	G♭ minor	F minor	6	11
+interval	G♭ minor	F♯ minor	6	12
+interval	G♭ minor	G♭ minor	0	0
+interval	G♭ minor	G minor	0	1
+interval	G♭ minor	G♯ minor	0	2
+interval	G♭ minor	A♭ minor	1	2
+interval	G♭ minor	A minor	1	3
+interval	G♭ minor	A♯ minor	1	4
+interval	G♭ minor	B♭ minor	2	4
+interval	G♭ minor	B minor	2	5
+interval	G♭ minor	B♯ minor	2	6
+interval	G minor	C♭ major	REJECT	REJECT
+interval	G minor	C major	REJECT	REJECT
+interval	G minor	C♯ major	REJECT	REJECT
+interval	G minor	D♭ major	REJECT	REJECT
+interval	G minor	D major	REJECT	REJECT
+interval	G minor	D♯ major	REJECT	REJECT
+interval	G minor	E♭ major	REJECT	REJECT
+interval	G minor	E major	REJECT	REJECT
+interval	G minor	E♯ major	REJECT	REJECT
+interval	G minor	F♭ major	REJECT	REJECT
+interval	G minor	F major	REJECT	REJECT
+interval	G minor	F♯ major	REJECT	REJECT
+interval	G minor	G♭ major	REJECT	REJECT
+interval	G minor	G major	REJECT	REJECT
+interval	G minor	G♯ major	REJECT	REJECT
+interval	G minor	A♭ major	REJECT	REJECT
+interval	G minor	A major	REJECT	REJECT
+interval	G minor	A♯ major	REJECT	REJECT
+interval	G minor	B♭ major	REJECT	REJECT
+interval	G minor	B major	REJECT	REJECT
+interval	G minor	B♯ major	REJECT	REJECT
+interval	G minor	C♭ minor	3	4
+interval	G minor	C minor	3	5
+interval	G minor	C♯ minor	3	6
+interval	G minor	D♭ minor	4	6
+interval	G minor	D minor	4	7
+interval	G minor	D♯ minor	4	8
+interval	G minor	E♭ minor	5	8
+interval	G minor	E minor	5	9
+interval	G minor	E♯ minor	5	10
+interval	G minor	F♭ minor	6	9
+interval	G minor	F minor	6	10
+interval	G minor	F♯ minor	6	11
+interval	G minor	G♭ minor	0	-1
+interval	G minor	G minor	0	0
+interval	G minor	G♯ minor	0	1
+interval	G minor	A♭ minor	1	1
+interval	G minor	A minor	1	2
+interval	G minor	A♯ minor	1	3
+interval	G minor	B♭ minor	2	3
+interval	G minor	B minor	2	4
+interval	G minor	B♯ minor	2	5
+interval	G♯ minor	C♭ major	REJECT	REJECT
+interval	G♯ minor	C major	REJECT	REJECT
+interval	G♯ minor	C♯ major	REJECT	REJECT
+interval	G♯ minor	D♭ major	REJECT	REJECT
+interval	G♯ minor	D major	REJECT	REJECT
+interval	G♯ minor	D♯ major	REJECT	REJECT
+interval	G♯ minor	E♭ major	REJECT	REJECT
+interval	G♯ minor	E major	REJECT	REJECT
+interval	G♯ minor	E♯ major	REJECT	REJECT
+interval	G♯ minor	F♭ major	REJECT	REJECT
+interval	G♯ minor	F major	REJECT	REJECT
+interval	G♯ minor	F♯ major	REJECT	REJECT
+interval	G♯ minor	G♭ major	REJECT	REJECT
+interval	G♯ minor	G major	REJECT	REJECT
+interval	G♯ minor	G♯ major	REJECT	REJECT
+interval	G♯ minor	A♭ major	REJECT	REJECT
+interval	G♯ minor	A major	REJECT	REJECT
+interval	G♯ minor	A♯ major	REJECT	REJECT
+interval	G♯ minor	B♭ major	REJECT	REJECT
+interval	G♯ minor	B major	REJECT	REJECT
+interval	G♯ minor	B♯ major	REJECT	REJECT
+interval	G♯ minor	C♭ minor	3	3
+interval	G♯ minor	C minor	3	4
+interval	G♯ minor	C♯ minor	3	5
+interval	G♯ minor	D♭ minor	4	5
+interval	G♯ minor	D minor	4	6
+interval	G♯ minor	D♯ minor	4	7
+interval	G♯ minor	E♭ minor	5	7
+interval	G♯ minor	E minor	5	8
+interval	G♯ minor	E♯ minor	5	9
+interval	G♯ minor	F♭ minor	6	8
+interval	G♯ minor	F minor	6	9
+interval	G♯ minor	F♯ minor	6	10
+interval	G♯ minor	G♭ minor	0	-2
+interval	G♯ minor	G minor	0	-1
+interval	G♯ minor	G♯ minor	0	0
+interval	G♯ minor	A♭ minor	1	0
+interval	G♯ minor	A minor	1	1
+interval	G♯ minor	A♯ minor	1	2
+interval	G♯ minor	B♭ minor	2	2
+interval	G♯ minor	B minor	2	3
+interval	G♯ minor	B♯ minor	2	4
+interval	A♭ minor	C♭ major	REJECT	REJECT
+interval	A♭ minor	C major	REJECT	REJECT
+interval	A♭ minor	C♯ major	REJECT	REJECT
+interval	A♭ minor	D♭ major	REJECT	REJECT
+interval	A♭ minor	D major	REJECT	REJECT
+interval	A♭ minor	D♯ major	REJECT	REJECT
+interval	A♭ minor	E♭ major	REJECT	REJECT
+interval	A♭ minor	E major	REJECT	REJECT
+interval	A♭ minor	E♯ major	REJECT	REJECT
+interval	A♭ minor	F♭ major	REJECT	REJECT
+interval	A♭ minor	F major	REJECT	REJECT
+interval	A♭ minor	F♯ major	REJECT	REJECT
+interval	A♭ minor	G♭ major	REJECT	REJECT
+interval	A♭ minor	G major	REJECT	REJECT
+interval	A♭ minor	G♯ major	REJECT	REJECT
+interval	A♭ minor	A♭ major	REJECT	REJECT
+interval	A♭ minor	A major	REJECT	REJECT
+interval	A♭ minor	A♯ major	REJECT	REJECT
+interval	A♭ minor	B♭ major	REJECT	REJECT
+interval	A♭ minor	B major	REJECT	REJECT
+interval	A♭ minor	B♯ major	REJECT	REJECT
+interval	A♭ minor	C♭ minor	2	3
+interval	A♭ minor	C minor	2	4
+interval	A♭ minor	C♯ minor	2	5
+interval	A♭ minor	D♭ minor	3	5
+interval	A♭ minor	D minor	3	6
+interval	A♭ minor	D♯ minor	3	7
+interval	A♭ minor	E♭ minor	4	7
+interval	A♭ minor	E minor	4	8
+interval	A♭ minor	E♯ minor	4	9
+interval	A♭ minor	F♭ minor	5	8
+interval	A♭ minor	F minor	5	9
+interval	A♭ minor	F♯ minor	5	10
+interval	A♭ minor	G♭ minor	6	10
+interval	A♭ minor	G minor	6	11
+interval	A♭ minor	G♯ minor	6	12
+interval	A♭ minor	A♭ minor	0	0
+interval	A♭ minor	A minor	0	1
+interval	A♭ minor	A♯ minor	0	2
+interval	A♭ minor	B♭ minor	1	2
+interval	A♭ minor	B minor	1	3
+interval	A♭ minor	B♯ minor	1	4
+interval	A minor	C♭ major	REJECT	REJECT
+interval	A minor	C major	REJECT	REJECT
+interval	A minor	C♯ major	REJECT	REJECT
+interval	A minor	D♭ major	REJECT	REJECT
+interval	A minor	D major	REJECT	REJECT
+interval	A minor	D♯ major	REJECT	REJECT
+interval	A minor	E♭ major	REJECT	REJECT
+interval	A minor	E major	REJECT	REJECT
+interval	A minor	E♯ major	REJECT	REJECT
+interval	A minor	F♭ major	REJECT	REJECT
+interval	A minor	F major	REJECT	REJECT
+interval	A minor	F♯ major	REJECT	REJECT
+interval	A minor	G♭ major	REJECT	REJECT
+interval	A minor	G major	REJECT	REJECT
+interval	A minor	G♯ major	REJECT	REJECT
+interval	A minor	A♭ major	REJECT	REJECT
+interval	A minor	A major	REJECT	REJECT
+interval	A minor	A♯ major	REJECT	REJECT
+interval	A minor	B♭ major	REJECT	REJECT
+interval	A minor	B major	REJECT	REJECT
+interval	A minor	B♯ major	REJECT	REJECT
+interval	A minor	C♭ minor	2	2
+interval	A minor	C minor	2	3
+interval	A minor	C♯ minor	2	4
+interval	A minor	D♭ minor	3	4
+interval	A minor	D minor	3	5
+interval	A minor	D♯ minor	3	6
+interval	A minor	E♭ minor	4	6
+interval	A minor	E minor	4	7
+interval	A minor	E♯ minor	4	8
+interval	A minor	F♭ minor	5	7
+interval	A minor	F minor	5	8
+interval	A minor	F♯ minor	5	9
+interval	A minor	G♭ minor	6	9
+interval	A minor	G minor	6	10
+interval	A minor	G♯ minor	6	11
+interval	A minor	A♭ minor	0	-1
+interval	A minor	A minor	0	0
+interval	A minor	A♯ minor	0	1
+interval	A minor	B♭ minor	1	1
+interval	A minor	B minor	1	2
+interval	A minor	B♯ minor	1	3
+interval	A♯ minor	C♭ major	REJECT	REJECT
+interval	A♯ minor	C major	REJECT	REJECT
+interval	A♯ minor	C♯ major	REJECT	REJECT
+interval	A♯ minor	D♭ major	REJECT	REJECT
+interval	A♯ minor	D major	REJECT	REJECT
+interval	A♯ minor	D♯ major	REJECT	REJECT
+interval	A♯ minor	E♭ major	REJECT	REJECT
+interval	A♯ minor	E major	REJECT	REJECT
+interval	A♯ minor	E♯ major	REJECT	REJECT
+interval	A♯ minor	F♭ major	REJECT	REJECT
+interval	A♯ minor	F major	REJECT	REJECT
+interval	A♯ minor	F♯ major	REJECT	REJECT
+interval	A♯ minor	G♭ major	REJECT	REJECT
+interval	A♯ minor	G major	REJECT	REJECT
+interval	A♯ minor	G♯ major	REJECT	REJECT
+interval	A♯ minor	A♭ major	REJECT	REJECT
+interval	A♯ minor	A major	REJECT	REJECT
+interval	A♯ minor	A♯ major	REJECT	REJECT
+interval	A♯ minor	B♭ major	REJECT	REJECT
+interval	A♯ minor	B major	REJECT	REJECT
+interval	A♯ minor	B♯ major	REJECT	REJECT
+interval	A♯ minor	C♭ minor	2	1
+interval	A♯ minor	C minor	2	2
+interval	A♯ minor	C♯ minor	2	3
+interval	A♯ minor	D♭ minor	3	3
+interval	A♯ minor	D minor	3	4
+interval	A♯ minor	D♯ minor	3	5
+interval	A♯ minor	E♭ minor	4	5
+interval	A♯ minor	E minor	4	6
+interval	A♯ minor	E♯ minor	4	7
+interval	A♯ minor	F♭ minor	5	6
+interval	A♯ minor	F minor	5	7
+interval	A♯ minor	F♯ minor	5	8
+interval	A♯ minor	G♭ minor	6	8
+interval	A♯ minor	G minor	6	9
+interval	A♯ minor	G♯ minor	6	10
+interval	A♯ minor	A♭ minor	0	-2
+interval	A♯ minor	A minor	0	-1
+interval	A♯ minor	A♯ minor	0	0
+interval	A♯ minor	B♭ minor	1	0
+interval	A♯ minor	B minor	1	1
+interval	A♯ minor	B♯ minor	1	2
+interval	B♭ minor	C♭ major	REJECT	REJECT
+interval	B♭ minor	C major	REJECT	REJECT
+interval	B♭ minor	C♯ major	REJECT	REJECT
+interval	B♭ minor	D♭ major	REJECT	REJECT
+interval	B♭ minor	D major	REJECT	REJECT
+interval	B♭ minor	D♯ major	REJECT	REJECT
+interval	B♭ minor	E♭ major	REJECT	REJECT
+interval	B♭ minor	E major	REJECT	REJECT
+interval	B♭ minor	E♯ major	REJECT	REJECT
+interval	B♭ minor	F♭ major	REJECT	REJECT
+interval	B♭ minor	F major	REJECT	REJECT
+interval	B♭ minor	F♯ major	REJECT	REJECT
+interval	B♭ minor	G♭ major	REJECT	REJECT
+interval	B♭ minor	G major	REJECT	REJECT
+interval	B♭ minor	G♯ major	REJECT	REJECT
+interval	B♭ minor	A♭ major	REJECT	REJECT
+interval	B♭ minor	A major	REJECT	REJECT
+interval	B♭ minor	A♯ major	REJECT	REJECT
+interval	B♭ minor	B♭ major	REJECT	REJECT
+interval	B♭ minor	B major	REJECT	REJECT
+interval	B♭ minor	B♯ major	REJECT	REJECT
+interval	B♭ minor	C♭ minor	1	1
+interval	B♭ minor	C minor	1	2
+interval	B♭ minor	C♯ minor	1	3
+interval	B♭ minor	D♭ minor	2	3
+interval	B♭ minor	D minor	2	4
+interval	B♭ minor	D♯ minor	2	5
+interval	B♭ minor	E♭ minor	3	5
+interval	B♭ minor	E minor	3	6
+interval	B♭ minor	E♯ minor	3	7
+interval	B♭ minor	F♭ minor	4	6
+interval	B♭ minor	F minor	4	7
+interval	B♭ minor	F♯ minor	4	8
+interval	B♭ minor	G♭ minor	5	8
+interval	B♭ minor	G minor	5	9
+interval	B♭ minor	G♯ minor	5	10
+interval	B♭ minor	A♭ minor	6	10
+interval	B♭ minor	A minor	6	11
+interval	B♭ minor	A♯ minor	6	12
+interval	B♭ minor	B♭ minor	0	0
+interval	B♭ minor	B minor	0	1
+interval	B♭ minor	B♯ minor	0	2
+interval	B minor	C♭ major	REJECT	REJECT
+interval	B minor	C major	REJECT	REJECT
+interval	B minor	C♯ major	REJECT	REJECT
+interval	B minor	D♭ major	REJECT	REJECT
+interval	B minor	D major	REJECT	REJECT
+interval	B minor	D♯ major	REJECT	REJECT
+interval	B minor	E♭ major	REJECT	REJECT
+interval	B minor	E major	REJECT	REJECT
+interval	B minor	E♯ major	REJECT	REJECT
+interval	B minor	F♭ major	REJECT	REJECT
+interval	B minor	F major	REJECT	REJECT
+interval	B minor	F♯ major	REJECT	REJECT
+interval	B minor	G♭ major	REJECT	REJECT
+interval	B minor	G major	REJECT	REJECT
+interval	B minor	G♯ major	REJECT	REJECT
+interval	B minor	A♭ major	REJECT	REJECT
+interval	B minor	A major	REJECT	REJECT
+interval	B minor	A♯ major	REJECT	REJECT
+interval	B minor	B♭ major	REJECT	REJECT
+interval	B minor	B major	REJECT	REJECT
+interval	B minor	B♯ major	REJECT	REJECT
+interval	B minor	C♭ minor	1	0
+interval	B minor	C minor	1	1
+interval	B minor	C♯ minor	1	2
+interval	B minor	D♭ minor	2	2
+interval	B minor	D minor	2	3
+interval	B minor	D♯ minor	2	4
+interval	B minor	E♭ minor	3	4
+interval	B minor	E minor	3	5
+interval	B minor	E♯ minor	3	6
+interval	B minor	F♭ minor	4	5
+interval	B minor	F minor	4	6
+interval	B minor	F♯ minor	4	7
+interval	B minor	G♭ minor	5	7
+interval	B minor	G minor	5	8
+interval	B minor	G♯ minor	5	9
+interval	B minor	A♭ minor	6	9
+interval	B minor	A minor	6	10
+interval	B minor	A♯ minor	6	11
+interval	B minor	B♭ minor	0	-1
+interval	B minor	B minor	0	0
+interval	B minor	B♯ minor	0	1
+interval	B♯ minor	C♭ major	REJECT	REJECT
+interval	B♯ minor	C major	REJECT	REJECT
+interval	B♯ minor	C♯ major	REJECT	REJECT
+interval	B♯ minor	D♭ major	REJECT	REJECT
+interval	B♯ minor	D major	REJECT	REJECT
+interval	B♯ minor	D♯ major	REJECT	REJECT
+interval	B♯ minor	E♭ major	REJECT	REJECT
+interval	B♯ minor	E major	REJECT	REJECT
+interval	B♯ minor	E♯ major	REJECT	REJECT
+interval	B♯ minor	F♭ major	REJECT	REJECT
+interval	B♯ minor	F major	REJECT	REJECT
+interval	B♯ minor	F♯ major	REJECT	REJECT
+interval	B♯ minor	G♭ major	REJECT	REJECT
+interval	B♯ minor	G major	REJECT	REJECT
+interval	B♯ minor	G♯ major	REJECT	REJECT
+interval	B♯ minor	A♭ major	REJECT	REJECT
+interval	B♯ minor	A major	REJECT	REJECT
+interval	B♯ minor	A♯ major	REJECT	REJECT
+interval	B♯ minor	B♭ major	REJECT	REJECT
+interval	B♯ minor	B major	REJECT	REJECT
+interval	B♯ minor	B♯ major	REJECT	REJECT
+interval	B♯ minor	C♭ minor	1	-1
+interval	B♯ minor	C minor	1	0
+interval	B♯ minor	C♯ minor	1	1
+interval	B♯ minor	D♭ minor	2	1
+interval	B♯ minor	D minor	2	2
+interval	B♯ minor	D♯ minor	2	3
+interval	B♯ minor	E♭ minor	3	3
+interval	B♯ minor	E minor	3	4
+interval	B♯ minor	E♯ minor	3	5
+interval	B♯ minor	F♭ minor	4	4
+interval	B♯ minor	F minor	4	5
+interval	B♯ minor	F♯ minor	4	6
+interval	B♯ minor	G♭ minor	5	6
+interval	B♯ minor	G minor	5	7
+interval	B♯ minor	G♯ minor	5	8
+interval	B♯ minor	A♭ minor	6	8
+interval	B♯ minor	A minor	6	9
+interval	B♯ minor	A♯ minor	6	10
+interval	B♯ minor	B♭ minor	0	-2
+interval	B♯ minor	B minor	0	-1
+interval	B♯ minor	B♯ minor	0	0

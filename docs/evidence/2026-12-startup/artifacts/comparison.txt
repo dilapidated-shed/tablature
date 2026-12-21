@@ -1,0 +1,33 @@
+baseline
+933872 Tablature-startup/artifacts/baseline/chordreader-pitch.dex
+c46585bded5fd301318d4cdadfc13681db1dd29b64b650185614734b82265a2f  Tablature-startup/artifacts/baseline/chordreader-pitch.dex
+DEX magic/version       PASS (035)
+DEX header/layout       PASS
+DEX SHA-1 signature     PASS
+DEX Adler-32 checksum   PASS
+1751 constant alternatives in ANF
+__idricManaged486
+registers: 3155
+1751 branch tests
+app
+609368 Tablature-startup/artifacts/app/chordreader-pitch.dex
+dfe0436d28f7a686d366320b3c8201a01f7f8b998718b9846e94e7a8864755a2  Tablature-startup/artifacts/app/chordreader-pitch.dex
+DEX magic/version       PASS (035)
+DEX header/layout       PASS
+DEX SHA-1 signature     PASS
+DEX Adler-32 checksum   PASS
+14 constant alternatives in ANF
+__idricManaged486
+registers: 49
+14 branch tests
+compiler
+609368 Tablature-startup/artifacts/compiler/chordreader-pitch.dex
+50a6b43662f9d744ebe8d32e34d6ba94059b0e715cdad9be14029846e608cc8f  Tablature-startup/artifacts/compiler/chordreader-pitch.dex
+DEX magic/version       PASS (035)
+DEX header/layout       PASS
+DEX SHA-1 signature     PASS
+DEX Adler-32 checksum   PASS
+14 constant alternatives in ANF
+__idricManaged486
+registers: 49
+14 branch tests

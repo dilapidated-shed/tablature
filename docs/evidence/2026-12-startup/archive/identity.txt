@@ -1,0 +1,17 @@
+4990c022e171ffe5971c6510f0d2a78640125b6d1506f6a9e3d3d1550de628c4  prior/Tablature-C67-Startup.apk
+d2f04154e09435240ed8025184ac2b454511e31cb257b1e8e8848f9cb4b35111  prior/Tablature-Startup-source.zip
+9de9144dee757e3725f3b3dbd2a431cfcf6cf31be843ce125c09fdbe949d856c  history/android/chordreader-x86_64.apk
+21470de3a7b57dd78a69f62c12a35cbb2770d7f3
+MATCH assets/app.lua
+dabc7e3a3415e8625dfe13fd5ec6c3f28cb51f2c1b2a1cfaf068588d31aae81d  stock/contingency/app.lua
+MATCH assets/json.lua
+fa37e0ec691c3dafc74ae43b76d7dbdf6367ff5c35ff781fa626f8d992dc62b2  stock/contingency/json.lua
+MATCH assets/work.lua
+ff0d48c8d6539073158c53d0eba887508ae581453ff3054f660eca95c7692886  stock/contingency/work.lua
+MATCH assets/imports.lua
+2829f31e846b0661c9bce421ca7a8c64307d79c3b36eb1b56a10400d1b36554b  stock/contingency/imports.lua
+MATCH assets/music.lua
+dbcb832b40962bf009ddfc6b2749f92d4a89d00deb224eb384f5e5eaba077461  stock/contingency/managed-music.lua
+MATCH prior/Tablature-C67-Startup.apk managed asset to the historical DEX
+MATCH history/android/chordreader-x86_64.apk managed asset to the historical DEX
+c46585bded5fd301318d4cdadfc13681db1dd29b64b650185614734b82265a2f  history/exec/chordreader-pitch.dex

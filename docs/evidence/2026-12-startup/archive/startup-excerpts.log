@@ -1,0 +1,480 @@
+
+https://github.com/dilapidated-shed/tablature/actions/runs/43990509642/artifacts/14288962021 exec/android-interaction-latency.log pid=6265 api=34
+11-17 01:06:05.475  6265  6265 I ChordReader: DEX_LOAD cache=hit stage_ms=6 class_ms=179 bytes=856352 success=1
+11-17 01:06:05.606  6265  6265 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=122 input_bytes=182 output_bytes=31 success=1
+11-17 01:06:05.641  6265  6265 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=35 input_bytes=31 output_bytes=50 success=1
+11-17 01:06:05.669  6265  6265 I ChordReader: VIEW_PRESENT elapsed_ms=28 actions=18 spans=2 text_bytes=30
+11-17 01:06:05.669  6265  6265 I ChordReader: APPLICATION_STARTUP total_ms=380 after_dex_ms=188
+11-17 01:06:05.689  6265  6265 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=18 input_bytes=182 output_bytes=182 success=1
+11-17 01:06:05.707  6265  6265 I ChordReader: VIEW_PRESENT elapsed_ms=17 actions=18 spans=2 text_bytes=30
+11-17 01:06:05.707  6265  6265 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=35 success=1
+11-17 01:06:06.294  6265  6265 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+11-17 01:06:10.709  6265  6265 I ChordReader: VIEW_PRESENT elapsed_ms=74 actions=18 spans=2 text_bytes=30
+11-17 01:06:10.711  6265  6265 I ChordReader: EVENT_LATENCY event=share elapsed_ms=96 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/43990509642/artifacts/14288962021 exec/android-restored.log pid=8216 api=34
+11-17 01:08:34.505  8216  8216 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=113 bytes=856352 success=1
+11-17 01:08:35.411  8216  8216 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=904 input_bytes=1661 output_bytes=1424 success=1
+11-17 01:08:35.913  8216  8216 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=503 input_bytes=1424 output_bytes=140 success=1
+11-17 01:08:35.935  8216  8216 I ChordReader: VIEW_PRESENT elapsed_ms=21 actions=21 spans=5 text_bytes=1423
+11-17 01:08:35.935  8216  8216 I ChordReader: APPLICATION_STARTUP total_ms=1544 after_dex_ms=1429
+11-17 01:08:35.992  8216  8216 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=55 input_bytes=1661 output_bytes=1661 success=1
+11-17 01:08:36.011  8216  8216 I ChordReader: VIEW_PRESENT elapsed_ms=19 actions=21 spans=5 text_bytes=1423
+11-17 01:08:36.011  8216  8216 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=74 success=1
+11-17 01:08:36.334  8216  8216 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/46308745844/artifacts/15330280850 acceptance-run/46308745844-api29/android-interaction-latency.log pid=4218 api=29
+11-29 21:02:57.507  4218  4218 I ChordReader: DEX_LOAD cache=hit stage_ms=7 class_ms=294 bytes=853496 success=1
+11-29 21:02:57.536  4218  4218 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=27 input_bytes=125 output_bytes=31 success=1
+11-29 21:02:57.554  4218  4218 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=18 input_bytes=31 output_bytes=50 success=1
+11-29 21:02:57.581  4218  4218 I ChordReader: VIEW_PRESENT elapsed_ms=27 actions=18 spans=2 text_bytes=30
+11-29 21:02:57.581  4218  4218 I ChordReader: APPLICATION_STARTUP total_ms=375 after_dex_ms=74
+11-29 21:02:57.599  4218  4218 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=16 input_bytes=182 output_bytes=182 success=1
+11-29 21:02:57.614  4218  4218 I ChordReader: VIEW_PRESENT elapsed_ms=15 actions=18 spans=2 text_bytes=30
+11-29 21:02:57.614  4218  4218 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=31 success=1
+11-29 21:02:58.078  4218  4218 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+11-29 21:03:00.164  4218  4218 I ChordReader: VIEW_PRESENT elapsed_ms=94 actions=18 spans=2 text_bytes=30
+11-29 21:03:00.164  4218  4218 I ChordReader: EVENT_LATENCY event=share elapsed_ms=101 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/46308745844/artifacts/15330280850 acceptance-run/46308745844-api29/android-restored.log pid=5955 api=29
+11-29 21:04:46.256  5955  5955 I ChordReader: DEX_LOAD cache=hit stage_ms=10 class_ms=340 bytes=853496 success=1
+11-29 21:04:46.562  5955  5955 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=304 input_bytes=1545 output_bytes=1424 success=1
+11-29 21:04:46.742  5955  5955 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=180 input_bytes=1424 output_bytes=140 success=1
+11-29 21:04:46.767  5955  5955 I ChordReader: VIEW_PRESENT elapsed_ms=25 actions=21 spans=5 text_bytes=1423
+11-29 21:04:46.767  5955  5955 I ChordReader: APPLICATION_STARTUP total_ms=861 after_dex_ms=511
+11-29 21:04:46.811  5955  5955 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=42 input_bytes=1661 output_bytes=1661 success=1
+11-29 21:04:46.827  5955  5955 I ChordReader: VIEW_PRESENT elapsed_ms=16 actions=21 spans=5 text_bytes=1423
+11-29 21:04:46.827  5955  5955 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=58 success=1
+11-29 21:04:47.237  5955  5955 I ChordReader: SCROLL_POSITION_APPLIED desired=52 actual=52
+
+https://github.com/dilapidated-shed/tablature/actions/runs/46308745844/artifacts/15330280850 acceptance-run/46308745844-api34/android-interaction-latency.log pid=6128 api=34
+11-29 21:10:34.307  6128  6128 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=255 bytes=853496 success=1
+11-29 21:10:34.377  6128  6128 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=66 input_bytes=125 output_bytes=31 success=1
+11-29 21:10:34.400  6128  6128 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=23 input_bytes=31 output_bytes=50 success=1
+11-29 21:10:34.441  6128  6128 I ChordReader: VIEW_PRESENT elapsed_ms=41 actions=18 spans=2 text_bytes=30
+11-29 21:10:34.441  6128  6128 I ChordReader: APPLICATION_STARTUP total_ms=391 after_dex_ms=134
+11-29 21:10:34.500  6128  6128 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=54 input_bytes=182 output_bytes=182 success=1
+11-29 21:10:34.546  6128  6128 I ChordReader: VIEW_PRESENT elapsed_ms=46 actions=18 spans=2 text_bytes=30
+11-29 21:10:34.547  6128  6128 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=101 success=1
+11-29 21:10:35.357  6128  6128 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+11-29 21:10:40.194  6128  6128 I ChordReader: VIEW_PRESENT elapsed_ms=150 actions=18 spans=2 text_bytes=30
+11-29 21:10:40.194  6128  6128 I ChordReader: EVENT_LATENCY event=share elapsed_ms=227 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/46308745844/artifacts/15330280850 acceptance-run/46308745844-api34/android-restored.log pid=8334 api=34
+11-29 21:13:06.660  8334  8334 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=127 bytes=853496 success=1
+11-29 21:13:07.343  8334  8334 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=680 input_bytes=1545 output_bytes=1424 success=1
+11-29 21:13:07.801  8334  8334 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=458 input_bytes=1424 output_bytes=140 success=1
+11-29 21:13:07.833  8334  8334 I ChordReader: VIEW_PRESENT elapsed_ms=31 actions=21 spans=5 text_bytes=1423
+11-29 21:13:07.833  8334  8334 I ChordReader: APPLICATION_STARTUP total_ms=1302 after_dex_ms=1173
+11-29 21:13:07.962  8334  8334 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=128 input_bytes=1661 output_bytes=1661 success=1
+11-29 21:13:07.989  8334  8334 I ChordReader: VIEW_PRESENT elapsed_ms=26 actions=21 spans=5 text_bytes=1423
+11-29 21:13:07.989  8334  8334 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=154 success=1
+11-29 21:13:08.433  8334  8334 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47583528829/artifacts/15962291627 acceptance-run/47583528829-api29/android-interaction-latency.log pid=4234 api=29
+12-06 00:33:25.637  4234  4234 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=269 bytes=853496 success=1
+12-06 00:33:25.677  4234  4234 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=38 input_bytes=125 output_bytes=31 success=1
+12-06 00:33:25.692  4234  4234 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=15 input_bytes=31 output_bytes=50 success=1
+12-06 00:33:25.716  4234  4234 I ChordReader: VIEW_PRESENT elapsed_ms=25 actions=18 spans=2 text_bytes=30
+12-06 00:33:25.716  4234  4234 I ChordReader: APPLICATION_STARTUP total_ms=359 after_dex_ms=80
+12-06 00:33:25.729  4234  4234 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=10 input_bytes=182 output_bytes=182 success=1
+12-06 00:33:25.748  4234  4234 I ChordReader: VIEW_PRESENT elapsed_ms=19 actions=18 spans=2 text_bytes=30
+12-06 00:33:25.748  4234  4234 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=29 success=1
+12-06 00:33:26.222  4234  4234 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 00:33:28.339  4234  4234 I ChordReader: VIEW_PRESENT elapsed_ms=85 actions=18 spans=2 text_bytes=30
+12-06 00:33:28.340  4234  4234 I ChordReader: EVENT_LATENCY event=share elapsed_ms=107 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47583528829/artifacts/15962291627 acceptance-run/47583528829-api29/android-restored.log pid=5935 api=29
+12-06 00:35:14.914  5935  5935 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=278 bytes=853496 success=1
+12-06 00:35:15.197  5935  5935 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=281 input_bytes=1545 output_bytes=1424 success=1
+12-06 00:35:15.367  5935  5935 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=170 input_bytes=1424 output_bytes=140 success=1
+12-06 00:35:15.393  5935  5935 I ChordReader: VIEW_PRESENT elapsed_ms=26 actions=21 spans=5 text_bytes=1423
+12-06 00:35:15.393  5935  5935 I ChordReader: APPLICATION_STARTUP total_ms=759 after_dex_ms=479
+12-06 00:35:15.431  5935  5935 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=37 input_bytes=1661 output_bytes=1661 success=1
+12-06 00:35:15.451  5935  5935 I ChordReader: VIEW_PRESENT elapsed_ms=20 actions=21 spans=5 text_bytes=1423
+12-06 00:35:15.451  5935  5935 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=57 success=1
+12-06 00:35:15.887  5935  5935 I ChordReader: SCROLL_POSITION_APPLIED desired=51 actual=51
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47583528829/artifacts/15962291627 acceptance-run/47583528829-api34/android-interaction-latency.log pid=6543 api=34
+12-06 00:41:03.519  6543  6543 I ChordReader: DEX_LOAD cache=hit stage_ms=4 class_ms=160 bytes=853496 success=1
+12-06 00:41:03.624  6543  6543 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=98 input_bytes=125 output_bytes=31 success=1
+12-06 00:41:03.655  6543  6543 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=32 input_bytes=31 output_bytes=50 success=1
+12-06 00:41:03.721  6543  6543 I ChordReader: VIEW_PRESENT elapsed_ms=65 actions=18 spans=2 text_bytes=30
+12-06 00:41:03.721  6543  6543 I ChordReader: APPLICATION_STARTUP total_ms=366 after_dex_ms=199
+12-06 00:41:03.792  6543  6543 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=69 input_bytes=182 output_bytes=182 success=1
+12-06 00:41:03.853  6543  6543 I ChordReader: VIEW_PRESENT elapsed_ms=60 actions=18 spans=2 text_bytes=30
+12-06 00:41:03.855  6543  6543 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=133 success=1
+12-06 00:41:04.712  6543  6543 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 00:41:09.787  6543  6543 I ChordReader: VIEW_PRESENT elapsed_ms=263 actions=18 spans=2 text_bytes=30
+12-06 00:41:09.788  6543  6543 I ChordReader: EVENT_LATENCY event=share elapsed_ms=310 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47583528829/artifacts/15962291627 acceptance-run/47583528829-api34/android-restored.log pid=8706 api=34
+12-06 00:43:37.643  8706  8706 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=147 bytes=853496 success=1
+12-06 00:43:38.288  8706  8706 I ChordReader: IDRIC_REQUEST code=b elapsed_ms=643 input_bytes=1545 output_bytes=1424 success=1
+12-06 00:43:38.754  8706  8706 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=465 input_bytes=1424 output_bytes=140 success=1
+12-06 00:43:38.788  8706  8706 I ChordReader: VIEW_PRESENT elapsed_ms=34 actions=21 spans=5 text_bytes=1423
+12-06 00:43:38.788  8706  8706 I ChordReader: APPLICATION_STARTUP total_ms=1295 after_dex_ms=1145
+12-06 00:43:38.915  8706  8706 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=126 input_bytes=1661 output_bytes=1661 success=1
+12-06 00:43:38.944  8706  8706 I ChordReader: VIEW_PRESENT elapsed_ms=28 actions=21 spans=5 text_bytes=1423
+12-06 00:43:38.944  8706  8706 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=154 success=1
+12-06 00:43:39.421  8706  8706 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47599266458/artifacts/15966742522 acceptance-run/47599266458-api29/android-interaction-latency.log pid=4236 api=29
+12-06 02:50:12.872  4236  4236 I ChordReader: DEX_LOAD cache=hit stage_ms=4 class_ms=368 bytes=874772 success=1
+12-06 02:50:12.908  4236  4236 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=33 input_bytes=125 output_bytes=83 success=1
+12-06 02:50:12.926  4236  4236 I ChordReader: VIEW_PRESENT elapsed_ms=18 actions=18 spans=2 text_bytes=30
+12-06 02:50:12.926  4236  4236 I ChordReader: APPLICATION_STARTUP total_ms=425 after_dex_ms=53
+12-06 02:50:12.941  4236  4236 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=14 input_bytes=182 output_bytes=182 success=1
+12-06 02:50:12.941  4236  4236 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=14 success=1
+12-06 02:50:13.267  4236  4236 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 02:50:15.383  4236  4236 I ChordReader: VIEW_PRESENT elapsed_ms=63 actions=18 spans=2 text_bytes=30
+12-06 02:50:15.383  4236  4236 I ChordReader: EVENT_LATENCY event=share elapsed_ms=66 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47599266458/artifacts/15966742522 acceptance-run/47599266458-api29/android-restored.log pid=5962 api=29
+12-06 02:51:56.715  5962  5962 I ChordReader: DEX_LOAD cache=hit stage_ms=4 class_ms=373 bytes=874772 success=1
+12-06 02:51:56.952  5962  5962 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=235 input_bytes=1545 output_bytes=1568 success=1
+12-06 02:51:56.971  5962  5962 I ChordReader: VIEW_PRESENT elapsed_ms=20 actions=21 spans=5 text_bytes=1423
+12-06 02:51:56.971  5962  5962 I ChordReader: APPLICATION_STARTUP total_ms=633 after_dex_ms=256
+12-06 02:51:56.996  5962  5962 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=23 input_bytes=1661 output_bytes=1661 success=1
+12-06 02:51:56.996  5962  5962 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=23 success=1
+12-06 02:51:57.285  5962  5962 I ChordReader: SCROLL_POSITION_APPLIED desired=51 actual=51
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47599266458/artifacts/15966742522 acceptance-run/47599266458-api34/android-interaction-latency.log pid=6703 api=34
+12-06 02:57:18.383  6703  6703 I ChordReader: DEX_LOAD cache=hit stage_ms=8 class_ms=127 bytes=874772 success=1
+12-06 02:57:18.420  6703  6703 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=34 input_bytes=125 output_bytes=83 success=1
+12-06 02:57:18.456  6703  6703 I ChordReader: VIEW_PRESENT elapsed_ms=37 actions=18 spans=2 text_bytes=30
+12-06 02:57:18.456  6703  6703 I ChordReader: APPLICATION_STARTUP total_ms=209 after_dex_ms=73
+12-06 02:57:18.500  6703  6703 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=36 input_bytes=182 output_bytes=182 success=1
+12-06 02:57:18.500  6703  6703 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=36 success=1
+12-06 02:57:18.877  6703  6703 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 02:57:22.984  6703  6703 I ChordReader: VIEW_PRESENT elapsed_ms=65 actions=18 spans=2 text_bytes=30
+12-06 02:57:22.985  6703  6703 I ChordReader: EVENT_LATENCY event=share elapsed_ms=84 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47599266458/artifacts/15966742522 acceptance-run/47599266458-api34/android-restored.log pid=8373 api=34
+12-06 02:59:42.684  8373  8373 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=149 bytes=874772 success=1
+12-06 02:59:43.145  8373  8373 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=459 input_bytes=1545 output_bytes=1568 success=1
+12-06 02:59:43.169  8373  8373 I ChordReader: VIEW_PRESENT elapsed_ms=23 actions=21 spans=5 text_bytes=1423
+12-06 02:59:43.169  8373  8373 I ChordReader: APPLICATION_STARTUP total_ms=636 after_dex_ms=483
+12-06 02:59:43.250  8373  8373 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=80 input_bytes=1661 output_bytes=1661 success=1
+12-06 02:59:43.250  8373  8373 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=80 success=1
+12-06 02:59:43.569  8373  8373 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47662969679/artifacts/15994233877 acceptance-run/47662969679-api29/android-interaction-latency.log pid=4203 api=29
+12-06 15:13:49.783  4203  4203 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=504 bytes=933872 success=1
+12-06 15:13:49.807  4203  4203 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=22 input_bytes=129 output_bytes=83 success=1
+12-06 15:13:49.837  4203  4203 I ChordReader: VIEW_PRESENT elapsed_ms=31 actions=18 spans=2 text_bytes=30
+12-06 15:13:49.837  4203  4203 I ChordReader: APPLICATION_STARTUP total_ms=563 after_dex_ms=55
+12-06 15:13:49.854  4203  4203 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=15 input_bytes=186 output_bytes=186 success=1
+12-06 15:13:49.854  4203  4203 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=15 success=1
+12-06 15:13:50.209  4203  4203 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 15:13:52.310  4203  4203 I ChordReader: VIEW_PRESENT elapsed_ms=24 actions=18 spans=2 text_bytes=30
+12-06 15:13:52.310  4203  4203 I ChordReader: EVENT_LATENCY event=share elapsed_ms=75 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47662969679/artifacts/15994233877 acceptance-run/47662969679-api29/android-restored.log pid=6000 api=29
+12-06 15:15:37.572  6000  6000 I ChordReader: DEX_LOAD cache=hit stage_ms=4 class_ms=448 bytes=933872 success=1
+12-06 15:15:37.808  6000  6000 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=233 input_bytes=1549 output_bytes=1568 success=1
+12-06 15:15:37.825  6000  6000 I ChordReader: VIEW_PRESENT elapsed_ms=18 actions=18 spans=5 text_bytes=1423
+12-06 15:15:37.825  6000  6000 I ChordReader: APPLICATION_STARTUP total_ms=707 after_dex_ms=254
+12-06 15:15:37.862  6000  6000 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=35 input_bytes=1665 output_bytes=1665 success=1
+12-06 15:15:37.862  6000  6000 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=35 success=1
+12-06 15:15:38.158  6000  6000 I ChordReader: SCROLL_POSITION_APPLIED desired=51 actual=51
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47662969679/artifacts/15994233877 acceptance-run/47662969679-api34/android-interaction-latency.log pid=6559 api=34
+12-06 15:21:44.612  6559  6559 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=181 bytes=933872 success=1
+12-06 15:21:44.712  6559  6559 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=90 input_bytes=129 output_bytes=83 success=1
+12-06 15:21:44.752  6559  6559 I ChordReader: VIEW_PRESENT elapsed_ms=40 actions=18 spans=2 text_bytes=30
+12-06 15:21:44.752  6559  6559 I ChordReader: APPLICATION_STARTUP total_ms=324 after_dex_ms=136
+12-06 15:21:44.777  6559  6559 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=23 input_bytes=186 output_bytes=186 success=1
+12-06 15:21:44.777  6559  6559 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=24 success=1
+12-06 15:21:45.189  6559  6559 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 15:21:49.430  6559  6559 I ChordReader: VIEW_PRESENT elapsed_ms=37 actions=18 spans=2 text_bytes=30
+12-06 15:21:49.430  6559  6559 I ChordReader: EVENT_LATENCY event=share elapsed_ms=53 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47662969679/artifacts/15994233877 acceptance-run/47662969679-api34/android-restored.log pid=8428 api=34
+12-06 15:24:14.549  8428  8428 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=88 bytes=933872 success=1
+12-06 15:24:15.025  8428  8428 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=467 input_bytes=1549 output_bytes=1568 success=1
+12-06 15:24:15.047  8428  8428 I ChordReader: VIEW_PRESENT elapsed_ms=21 actions=18 spans=5 text_bytes=1423
+12-06 15:24:15.047  8428  8428 I ChordReader: APPLICATION_STARTUP total_ms=588 after_dex_ms=497
+12-06 15:24:15.131  8428  8428 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=82 input_bytes=1665 output_bytes=1665 success=1
+12-06 15:24:15.131  8428  8428 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=82 success=1
+12-06 15:24:15.443  8428  8428 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47662969679/artifacts/15994233877 exec/android-shared-47662969679-api29-before.log pid=7195 api=29
+12-06 15:16:47.450  7195  7195 W chordreader.de: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 354.882ms (large method)
+12-06 15:16:47.463  7195  7195 I ChordReader: DEX_LOAD cache=hit stage_ms=7 class_ms=402 bytes=933872 success=1
+12-06 15:16:47.484  7195  7195 I ChordReader: VIEW_PRESENT elapsed_ms=19 actions=7 spans=0 text_bytes=0
+12-06 15:16:47.484  7195  7195 I ChordReader: APPLICATION_STARTUP total_ms=430 after_dex_ms=21
+12-06 15:16:47.553  7195  7203 I chordreader.de: Compiler allocated 5599KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-06 15:16:47.571  7195  7195 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=85 input_bytes=1764 output_bytes=1764 success=1
+12-06 15:16:47.571  7195  7195 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=85 success=1
+12-06 15:16:49.913  7195  7195 I ChordReader: VIEW_PRESENT elapsed_ms=10 actions=10 spans=0 text_bytes=0
+12-06 15:16:49.913  7195  7195 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=10 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47662969679/artifacts/15994233877 exec/android-shared-47662969679-api34-before.log pid=9609 api=34
+12-06 15:25:49.141  9609  9609 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=81 bytes=933872 success=1
+12-06 15:25:49.167  9609  9609 I ChordReader: VIEW_PRESENT elapsed_ms=25 actions=7 spans=0 text_bytes=0
+12-06 15:25:49.168  9609  9609 I ChordReader: APPLICATION_STARTUP total_ms=109 after_dex_ms=26
+12-06 15:25:49.258  9609  9622 I chordreader.dev: JIT allocated 114KB for compiled code of java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-06 15:25:49.258  9609  9622 I chordreader.dev: Compiler allocated 7294KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-06 15:25:49.357  9609  9609 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=188 input_bytes=1764 output_bytes=1764 success=1
+12-06 15:25:49.357  9609  9609 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=188 success=1
+12-06 15:25:53.749  9609  9609 I ChordReader: VIEW_PRESENT elapsed_ms=21 actions=10 spans=0 text_bytes=0
+12-06 15:25:53.749  9609  9609 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=22 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810 acceptance-run/47667534752-api29/android-interaction-latency.log pid=4246 api=29
+12-06 15:43:13.442  4246  4246 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=240 bytes=933872 success=1
+12-06 15:43:13.474  4246  4246 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=30 input_bytes=129 output_bytes=83 success=1
+12-06 15:43:13.490  4246  4246 I ChordReader: VIEW_PRESENT elapsed_ms=16 actions=18 spans=2 text_bytes=30
+12-06 15:43:13.490  4246  4246 I ChordReader: APPLICATION_STARTUP total_ms=289 after_dex_ms=47
+12-06 15:43:13.503  4246  4246 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=12 input_bytes=186 output_bytes=186 success=1
+12-06 15:43:13.503  4246  4246 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=12 success=1
+12-06 15:43:13.817  4246  4246 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 15:43:15.946  4246  4246 I ChordReader: VIEW_PRESENT elapsed_ms=20 actions=18 spans=2 text_bytes=30
+12-06 15:43:15.947  4246  4246 I ChordReader: EVENT_LATENCY event=share elapsed_ms=102 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810 acceptance-run/47667534752-api29/android-restored.log pid=6007 api=29
+12-06 15:44:59.733  6007  6007 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=226 bytes=933872 success=1
+12-06 15:44:59.943  6007  6007 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=209 input_bytes=1549 output_bytes=1568 success=1
+12-06 15:44:59.956  6007  6007 I ChordReader: VIEW_PRESENT elapsed_ms=13 actions=18 spans=5 text_bytes=1423
+12-06 15:44:59.956  6007  6007 I ChordReader: APPLICATION_STARTUP total_ms=452 after_dex_ms=224
+12-06 15:44:59.979  6007  6007 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=22 input_bytes=1665 output_bytes=1665 success=1
+12-06 15:44:59.980  6007  6007 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=22 success=1
+12-06 15:45:00.253  6007  6007 I ChordReader: SCROLL_POSITION_APPLIED desired=51 actual=51
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810 acceptance-run/47667534752-api34/android-interaction-latency.log pid=6727 api=34
+12-06 15:51:08.119  6727  6727 I ChordReader: DEX_LOAD cache=hit stage_ms=5 class_ms=161 bytes=933872 success=1
+12-06 15:51:08.221  6727  6727 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=96 input_bytes=129 output_bytes=83 success=1
+12-06 15:51:08.292  6727  6727 I ChordReader: VIEW_PRESENT elapsed_ms=71 actions=18 spans=2 text_bytes=30
+12-06 15:51:08.293  6727  6727 I ChordReader: APPLICATION_STARTUP total_ms=341 after_dex_ms=172
+12-06 15:51:08.357  6727  6727 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=61 input_bytes=186 output_bytes=186 success=1
+12-06 15:51:08.357  6727  6727 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=61 success=1
+12-06 15:51:08.963  6727  6727 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-06 15:51:13.342  6727  6727 I ChordReader: VIEW_PRESENT elapsed_ms=154 actions=18 spans=2 text_bytes=30
+12-06 15:51:13.342  6727  6727 I ChordReader: EVENT_LATENCY event=share elapsed_ms=174 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810 acceptance-run/47667534752-api34/android-restored.log pid=8516 api=34
+12-06 15:53:36.245  8516  8516 I ChordReader: DEX_LOAD cache=hit stage_ms=1 class_ms=96 bytes=933872 success=1
+12-06 15:53:36.624  8516  8516 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=374 input_bytes=1549 output_bytes=1568 success=1
+12-06 15:53:36.641  8516  8516 I ChordReader: VIEW_PRESENT elapsed_ms=17 actions=18 spans=5 text_bytes=1423
+12-06 15:53:36.641  8516  8516 I ChordReader: APPLICATION_STARTUP total_ms=493 after_dex_ms=395
+12-06 15:53:36.711  8516  8516 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=69 input_bytes=1665 output_bytes=1665 success=1
+12-06 15:53:36.711  8516  8516 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=70 success=1
+12-06 15:53:37.007  8516  8516 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810 exec/android-shared-47667534752-api29-before.log pid=7195 api=29
+12-06 15:46:08.871  7195  7195 W chordreader.de: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 178.944ms (large method)
+12-06 15:46:08.885  7195  7195 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=259 bytes=933872 success=1
+12-06 15:46:08.896  7195  7195 I ChordReader: VIEW_PRESENT elapsed_ms=9 actions=7 spans=0 text_bytes=0
+12-06 15:46:08.896  7195  7195 I ChordReader: APPLICATION_STARTUP total_ms=272 after_dex_ms=11
+12-06 15:46:08.936  7195  7203 I chordreader.de: Compiler allocated 5599KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-06 15:46:08.965  7195  7195 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=68 input_bytes=1764 output_bytes=1764 success=1
+12-06 15:46:08.965  7195  7195 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=68 success=1
+12-06 15:46:11.328  7195  7195 I ChordReader: VIEW_PRESENT elapsed_ms=13 actions=10 spans=0 text_bytes=0
+12-06 15:46:11.328  7195  7195 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=13 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/47667534752/artifacts/15996695810 exec/android-shared-47667534752-api34-before.log pid=9681 api=34
+12-06 15:55:08.698  9681  9681 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=85 bytes=933872 success=1
+12-06 15:55:08.711  9681  9681 I ChordReader: VIEW_PRESENT elapsed_ms=12 actions=7 spans=0 text_bytes=0
+12-06 15:55:08.711  9681  9681 I ChordReader: APPLICATION_STARTUP total_ms=101 after_dex_ms=14
+12-06 15:55:08.783  9681  9692 I chordreader.dev: JIT allocated 114KB for compiled code of java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-06 15:55:08.784  9681  9692 I chordreader.dev: Compiler allocated 7294KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-06 15:55:08.866  9681  9681 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=151 input_bytes=1764 output_bytes=1764 success=1
+12-06 15:55:08.866  9681  9681 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=151 success=1
+12-06 15:55:13.203  9681  9681 I ChordReader: VIEW_PRESENT elapsed_ms=17 actions=10 spans=0 text_bytes=0
+12-06 15:55:13.203  9681  9681 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=18 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48831485345/artifacts/16552738773 acceptance-run/48831485345-api29/android-interaction-latency.log pid=4222 api=29
+12-11 17:44:23.151  4222  4222 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=309 bytes=933872 success=1
+12-11 17:44:23.174  4222  4222 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=22 input_bytes=129 output_bytes=83 success=1
+12-11 17:44:23.196  4222  4222 I ChordReader: VIEW_PRESENT elapsed_ms=21 actions=18 spans=2 text_bytes=30
+12-11 17:44:23.196  4222  4222 I ChordReader: APPLICATION_STARTUP total_ms=357 after_dex_ms=45
+12-11 17:44:23.210  4222  4222 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=12 input_bytes=186 output_bytes=186 success=1
+12-11 17:44:23.210  4222  4222 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=12 success=1
+12-11 17:44:23.546  4222  4222 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-11 17:44:25.662  4222  4222 I ChordReader: VIEW_PRESENT elapsed_ms=73 actions=18 spans=2 text_bytes=30
+12-11 17:44:25.662  4222  4222 I ChordReader: EVENT_LATENCY event=share elapsed_ms=77 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48831485345/artifacts/16552738773 acceptance-run/48831485345-api29/android-restored.log pid=6007 api=29
+12-11 17:46:11.376  6007  6007 I ChordReader: DEX_LOAD cache=hit stage_ms=7 class_ms=291 bytes=933872 success=1
+12-11 17:46:11.611  6007  6007 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=234 input_bytes=1549 output_bytes=1568 success=1
+12-11 17:46:11.629  6007  6007 I ChordReader: VIEW_PRESENT elapsed_ms=18 actions=18 spans=5 text_bytes=1423
+12-11 17:46:11.629  6007  6007 I ChordReader: APPLICATION_STARTUP total_ms=552 after_dex_ms=254
+12-11 17:46:11.667  6007  6007 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=36 input_bytes=1665 output_bytes=1665 success=1
+12-11 17:46:11.667  6007  6007 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=36 success=1
+12-11 17:46:11.997  6007  6007 I ChordReader: SCROLL_POSITION_APPLIED desired=51 actual=51
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48831485345/artifacts/16552738773 acceptance-run/48831485345-api34/android-interaction-latency.log pid=6181 api=34
+12-11 17:52:18.216  6181  6181 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=145 bytes=933872 success=1
+12-11 17:52:18.282  6181  6181 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=61 input_bytes=129 output_bytes=83 success=1
+12-11 17:52:18.320  6181  6181 I ChordReader: VIEW_PRESENT elapsed_ms=38 actions=18 spans=2 text_bytes=30
+12-11 17:52:18.320  6181  6181 I ChordReader: APPLICATION_STARTUP total_ms=252 after_dex_ms=104
+12-11 17:52:18.363  6181  6181 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=39 input_bytes=186 output_bytes=186 success=1
+12-11 17:52:18.363  6181  6181 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=39 success=1
+12-11 17:52:18.906  6181  6181 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-11 17:52:23.567  6181  6181 I ChordReader: VIEW_PRESENT elapsed_ms=94 actions=18 spans=2 text_bytes=30
+12-11 17:52:23.567  6181  6181 I ChordReader: EVENT_LATENCY event=share elapsed_ms=111 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48831485345/artifacts/16552738773 acceptance-run/48831485345-api34/android-restored.log pid=7986 api=34
+12-11 17:54:49.276  7986  7986 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=120 bytes=933872 success=1
+12-11 17:54:49.749  7986  7986 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=470 input_bytes=1549 output_bytes=1568 success=1
+12-11 17:54:49.771  7986  7986 I ChordReader: VIEW_PRESENT elapsed_ms=23 actions=18 spans=5 text_bytes=1423
+12-11 17:54:49.771  7986  7986 I ChordReader: APPLICATION_STARTUP total_ms=619 after_dex_ms=495
+12-11 17:54:49.856  7986  7986 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=83 input_bytes=1665 output_bytes=1665 success=1
+12-11 17:54:49.856  7986  7986 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=83 success=1
+12-11 17:54:50.188  7986  7986 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48831485345/artifacts/16552738773 exec/android-shared-48831485345-api29-before.log pid=7193 api=29
+12-11 17:47:21.714  7193  7193 W chordreader.de: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 239.533ms (large method)
+12-11 17:47:21.727  7193  7193 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=293 bytes=933872 success=1
+12-11 17:47:21.742  7193  7193 I ChordReader: VIEW_PRESENT elapsed_ms=13 actions=7 spans=0 text_bytes=0
+12-11 17:47:21.743  7193  7193 I ChordReader: APPLICATION_STARTUP total_ms=310 after_dex_ms=15
+12-11 17:47:21.779  7193  7202 I chordreader.de: Compiler allocated 5599KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 17:47:21.816  7193  7193 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=72 input_bytes=1764 output_bytes=1764 success=1
+12-11 17:47:21.816  7193  7193 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=72 success=1
+12-11 17:47:24.186  7193  7193 I ChordReader: VIEW_PRESENT elapsed_ms=20 actions=10 spans=0 text_bytes=0
+12-11 17:47:24.187  7193  7193 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=20 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48831485345/artifacts/16552738773 exec/android-shared-48831485345-api34-before.log pid=9152 api=34
+12-11 17:56:24.156  9152  9152 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=95 bytes=933872 success=1
+12-11 17:56:24.180  9152  9152 I ChordReader: VIEW_PRESENT elapsed_ms=22 actions=7 spans=0 text_bytes=0
+12-11 17:56:24.180  9152  9152 I ChordReader: APPLICATION_STARTUP total_ms=122 after_dex_ms=24
+12-11 17:56:24.388  9152  9161 I chordreader.dev: JIT allocated 114KB for compiled code of java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 17:56:24.389  9152  9161 I chordreader.dev: Compiler allocated 7294KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 17:56:24.457  9152  9152 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=272 input_bytes=1764 output_bytes=1764 success=1
+12-11 17:56:24.457  9152  9152 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=274 success=1
+12-11 17:56:28.875  9152  9152 I ChordReader: VIEW_PRESENT elapsed_ms=20 actions=10 spans=0 text_bytes=0
+12-11 17:56:28.876  9152  9152 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=20 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48833293098/artifacts/16556946918 acceptance-run/48833293098-api29/android-interaction-latency.log pid=4258 api=29
+12-11 18:07:28.825  4258  4258 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=279 bytes=933872 success=1
+12-11 18:07:28.843  4258  4258 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=16 input_bytes=31 output_bytes=50 success=1
+12-11 18:07:28.870  4258  4258 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=27 input_bytes=109 output_bytes=63 success=1
+12-11 18:07:28.896  4258  4258 I ChordReader: VIEW_PRESENT elapsed_ms=25 actions=18 spans=2 text_bytes=30
+12-11 18:07:28.896  4258  4258 I ChordReader: APPLICATION_STARTUP total_ms=353 after_dex_ms=71
+12-11 18:07:28.921  4258  4258 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=23 input_bytes=186 output_bytes=186 success=1
+12-11 18:07:28.921  4258  4258 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=23 success=1
+12-11 18:07:29.384  4258  4258 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-11 18:07:31.462  4258  4258 I ChordReader: VIEW_PRESENT elapsed_ms=81 actions=18 spans=2 text_bytes=30
+12-11 18:07:31.462  4258  4258 I ChordReader: EVENT_LATENCY event=share elapsed_ms=91 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48833293098/artifacts/16556946918 acceptance-run/48833293098-api29/android-restored.log pid=6022 api=29
+12-11 18:09:19.700  6022  6022 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=303 bytes=933872 success=1
+12-11 18:09:19.891  6022  6022 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=189 input_bytes=1426 output_bytes=147 success=1
+12-11 18:09:19.916  6022  6022 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=25 input_bytes=146 output_bytes=165 success=1
+12-11 18:09:19.939  6022  6022 I ChordReader: VIEW_PRESENT elapsed_ms=23 actions=18 spans=5 text_bytes=1423
+12-11 18:09:19.939  6022  6022 I ChordReader: APPLICATION_STARTUP total_ms=545 after_dex_ms=239
+12-11 18:09:19.962  6022  6022 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=21 input_bytes=1665 output_bytes=1665 success=1
+12-11 18:09:19.962  6022  6022 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=21 success=1
+12-11 18:09:20.374  6022  6022 I ChordReader: SCROLL_POSITION_APPLIED desired=53 actual=53
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48833293098/artifacts/16556946918 acceptance-run/48833293098-api34/android-interaction-latency.log pid=6399 api=34
+12-11 18:15:48.586  6399  6399 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=215 bytes=933872 success=1
+12-11 18:15:48.669  6399  6399 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=75 input_bytes=31 output_bytes=50 success=1
+12-11 18:15:48.733  6399  6399 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=63 input_bytes=109 output_bytes=63 success=1
+12-11 18:15:48.807  6399  6399 I ChordReader: VIEW_PRESENT elapsed_ms=74 actions=18 spans=2 text_bytes=30
+12-11 18:15:48.807  6399  6399 I ChordReader: APPLICATION_STARTUP total_ms=438 after_dex_ms=220
+12-11 18:15:48.872  6399  6399 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=62 input_bytes=186 output_bytes=186 success=1
+12-11 18:15:48.872  6399  6399 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=62 success=1
+12-11 18:15:49.655  6399  6399 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-11 18:15:54.627  6399  6399 I ChordReader: VIEW_PRESENT elapsed_ms=190 actions=18 spans=2 text_bytes=30
+12-11 18:15:54.628  6399  6399 I ChordReader: EVENT_LATENCY event=share elapsed_ms=230 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48833293098/artifacts/16556946918 acceptance-run/48833293098-api34/android-restored.log pid=8523 api=34
+12-11 18:18:23.334  8523  8523 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=154 bytes=933872 success=1
+12-11 18:18:23.860  8523  8523 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=523 input_bytes=1426 output_bytes=147 success=1
+12-11 18:18:23.933  8523  8523 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=73 input_bytes=146 output_bytes=165 success=1
+12-11 18:18:23.963  8523  8523 I ChordReader: VIEW_PRESENT elapsed_ms=30 actions=18 spans=5 text_bytes=1423
+12-11 18:18:23.963  8523  8523 I ChordReader: APPLICATION_STARTUP total_ms=784 after_dex_ms=628
+12-11 18:18:24.105  8523  8523 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=140 input_bytes=1665 output_bytes=1665 success=1
+12-11 18:18:24.105  8523  8523 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=140 success=1
+12-11 18:18:24.508  8523  8523 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48833293098/artifacts/16556946918 exec/android-shared-48833293098-api29-before.log pid=7204 api=29
+12-11 18:10:31.624  7204  7204 W chordreader.de: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 214.984ms (large method)
+12-11 18:10:31.646  7204  7204 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=295 bytes=933872 success=1
+12-11 18:10:31.662  7204  7204 I ChordReader: VIEW_PRESENT elapsed_ms=13 actions=7 spans=0 text_bytes=0
+12-11 18:10:31.662  7204  7204 I ChordReader: APPLICATION_STARTUP total_ms=313 after_dex_ms=15
+12-11 18:10:31.709  7204  7214 I chordreader.de: Compiler allocated 5599KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 18:10:31.760  7204  7204 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=96 input_bytes=1764 output_bytes=1764 success=1
+12-11 18:10:31.760  7204  7204 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=96 success=1
+12-11 18:10:34.190  7204  7204 I ChordReader: VIEW_PRESENT elapsed_ms=35 actions=10 spans=0 text_bytes=0
+12-11 18:10:34.190  7204  7204 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=35 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48833293098/artifacts/16556946918 exec/android-shared-48833293098-api34-before.log pid=9713 api=34
+12-11 18:20:00.042  9713  9713 W chordreader.dev: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 188.341ms (large method) (867106.66 bytecodes/s) (14999648B approximate peak alloc)
+12-11 18:20:00.090  9713  9713 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=254 bytes=933872 success=1
+12-11 18:20:00.127  9713  9713 I ChordReader: VIEW_PRESENT elapsed_ms=34 actions=7 spans=0 text_bytes=0
+12-11 18:20:00.127  9713  9713 I ChordReader: APPLICATION_STARTUP total_ms=293 after_dex_ms=37
+12-11 18:20:00.360  9713  9722 I chordreader.dev: JIT allocated 114KB for compiled code of java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 18:20:00.361  9713  9722 I chordreader.dev: Compiler allocated 7294KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 18:20:00.397  9713  9713 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=269 input_bytes=1764 output_bytes=1764 success=1
+12-11 18:20:00.397  9713  9713 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=269 success=1
+12-11 18:20:04.825  9713  9713 I ChordReader: VIEW_PRESENT elapsed_ms=22 actions=10 spans=0 text_bytes=0
+12-11 18:20:04.825  9713  9713 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=22 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209 acceptance-run/48852186784-api29/android-interaction-latency.log pid=4246 api=29
+12-11 19:07:24.206  4246  4246 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=308 bytes=933872 success=1
+12-11 19:07:24.228  4246  4246 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=20 input_bytes=31 output_bytes=50 success=1
+12-11 19:07:24.255  4246  4246 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=26 input_bytes=109 output_bytes=63 success=1
+12-11 19:07:24.276  4246  4246 I ChordReader: VIEW_PRESENT elapsed_ms=21 actions=18 spans=2 text_bytes=30
+12-11 19:07:24.276  4246  4246 I ChordReader: APPLICATION_STARTUP total_ms=382 after_dex_ms=71
+12-11 19:07:24.299  4246  4246 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=21 input_bytes=186 output_bytes=186 success=1
+12-11 19:07:24.299  4246  4246 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=22 success=1
+12-11 19:07:24.730  4246  4246 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-11 19:07:26.895  4246  4246 I ChordReader: VIEW_PRESENT elapsed_ms=143 actions=18 spans=2 text_bytes=30
+12-11 19:07:26.895  4246  4246 I ChordReader: EVENT_LATENCY event=share elapsed_ms=150 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209 acceptance-run/48852186784-api29/android-restored.log pid=6017 api=29
+12-11 19:09:14.678  6017  6017 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=278 bytes=933872 success=1
+12-11 19:09:14.872  6017  6017 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=192 input_bytes=1426 output_bytes=147 success=1
+12-11 19:09:14.899  6017  6017 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=28 input_bytes=146 output_bytes=165 success=1
+12-11 19:09:14.922  6017  6017 I ChordReader: VIEW_PRESENT elapsed_ms=23 actions=18 spans=5 text_bytes=1423
+12-11 19:09:14.922  6017  6017 I ChordReader: APPLICATION_STARTUP total_ms=526 after_dex_ms=245
+12-11 19:09:14.944  6017  6017 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=21 input_bytes=1665 output_bytes=1665 success=1
+12-11 19:09:14.944  6017  6017 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=21 success=1
+12-11 19:09:15.328  6017  6017 I ChordReader: SCROLL_POSITION_APPLIED desired=52 actual=52
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209 acceptance-run/48852186784-api34/android-interaction-latency.log pid=6226 api=34
+12-11 19:15:40.287  6226  6226 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=278 bytes=933872 success=1
+12-11 19:15:40.360  6226  6226 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=65 input_bytes=31 output_bytes=50 success=1
+12-11 19:15:40.418  6226  6226 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=57 input_bytes=109 output_bytes=63 success=1
+12-11 19:15:40.486  6226  6226 I ChordReader: VIEW_PRESENT elapsed_ms=69 actions=18 spans=2 text_bytes=30
+12-11 19:15:40.489  6226  6226 I ChordReader: APPLICATION_STARTUP total_ms=482 after_dex_ms=202
+12-11 19:15:40.597  6226  6226 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=104 input_bytes=186 output_bytes=186 success=1
+12-11 19:15:40.597  6226  6226 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=104 success=1
+12-11 19:15:41.361  6226  6226 I ChordReader: SCROLL_POSITION_APPLIED desired=0 actual=0
+12-11 19:15:46.401  6226  6226 I ChordReader: VIEW_PRESENT elapsed_ms=268 actions=18 spans=2 text_bytes=30
+12-11 19:15:46.401  6226  6226 I ChordReader: EVENT_LATENCY event=share elapsed_ms=324 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209 acceptance-run/48852186784-api34/android-restored.log pid=8651 api=34
+12-11 19:18:15.929  8651  8651 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=121 bytes=933872 success=1
+12-11 19:18:16.478  8651  8651 I ChordReader: IDRIC_REQUEST code=c elapsed_ms=547 input_bytes=1426 output_bytes=147 success=1
+12-11 19:18:16.549  8651  8651 I ChordReader: IDRIC_REQUEST code=j elapsed_ms=71 input_bytes=146 output_bytes=165 success=1
+12-11 19:18:16.579  8651  8651 I ChordReader: VIEW_PRESENT elapsed_ms=30 actions=18 spans=5 text_bytes=1423
+12-11 19:18:16.579  8651  8651 I ChordReader: APPLICATION_STARTUP total_ms=773 after_dex_ms=650
+12-11 19:18:16.721  8651  8651 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=140 input_bytes=1665 output_bytes=1665 success=1
+12-11 19:18:16.721  8651  8651 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=140 success=1
+12-11 19:18:17.122  8651  8651 I ChordReader: SCROLL_POSITION_APPLIED desired=48 actual=48
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209 exec/android-shared-48852186784-api29-before.log pid=7232 api=29
+12-11 19:10:27.372  7232  7232 W chordreader.de: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 197.171ms (large method)
+12-11 19:10:27.395  7232  7232 I ChordReader: DEX_LOAD cache=hit stage_ms=3 class_ms=268 bytes=933872 success=1
+12-11 19:10:27.409  7232  7232 I ChordReader: VIEW_PRESENT elapsed_ms=13 actions=7 spans=0 text_bytes=0
+12-11 19:10:27.409  7232  7232 I ChordReader: APPLICATION_STARTUP total_ms=286 after_dex_ms=15
+12-11 19:10:27.463  7232  7239 I chordreader.de: Compiler allocated 5599KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 19:10:27.535  7232  7232 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=124 input_bytes=1764 output_bytes=1764 success=1
+12-11 19:10:27.535  7232  7232 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=124 success=1
+12-11 19:10:29.972  7232  7232 I ChordReader: VIEW_PRESENT elapsed_ms=30 actions=10 spans=0 text_bytes=0
+12-11 19:10:29.972  7232  7232 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=30 success=1
+
+https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209 exec/android-shared-48852186784-api34-before.log pid=9887 api=34
+12-11 19:19:53.721  9887  9887 W chordreader.dev: Verification of java.lang.Object Idric.Generated.__idricManaged486(java.lang.Object, java.lang.Object) took 150.372ms (large method) (1086051.07 bytecodes/s) (14999648B approximate peak alloc)
+12-11 19:19:53.736  9887  9887 I ChordReader: DEX_LOAD cache=hit stage_ms=2 class_ms=187 bytes=933872 success=1
+12-11 19:19:53.762  9887  9887 I ChordReader: VIEW_PRESENT elapsed_ms=22 actions=7 spans=0 text_bytes=0
+12-11 19:19:53.762  9887  9887 I ChordReader: APPLICATION_STARTUP total_ms=216 after_dex_ms=27
+12-11 19:19:54.038  9887  9887 I ChordReader: IDRIC_REQUEST code=v elapsed_ms=272 input_bytes=1764 output_bytes=1764 success=1
+12-11 19:19:54.038  9887  9887 I ChordReader: EVENT_LATENCY event=resume elapsed_ms=272 success=1
+12-11 19:19:54.045  9887  9897 I chordreader.dev: JIT allocated 114KB for compiled code of java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 19:19:54.045  9887  9897 I chordreader.dev: Compiler allocated 7294KB to compile java.lang.Object Idric.Generated.__idricApply(java.lang.Object, java.lang.Object)
+12-11 19:19:58.443  9887  9887 I ChordReader: VIEW_PRESENT elapsed_ms=23 actions=10 spans=0 text_bytes=0
+12-11 19:19:58.444  9887  9887 I ChordReader: EVENT_LATENCY event=setlist:3 elapsed_ms=23 success=1

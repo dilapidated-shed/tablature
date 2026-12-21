@@ -1,0 +1,5 @@
+ChordReader/Idric/1
+P2:202:246:GuitarA1:1S1:13:One24:C#7b9	FΔ7
+A song in Am
+S1:23:Two4:Bø7
+L8:Practice1:31:21:11:2R1:215:setlist_library1:01:01:0

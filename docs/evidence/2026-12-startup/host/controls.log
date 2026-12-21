@@ -1,0 +1,9 @@
+Previous DEX (expect rejection)
+Key.degree_semitones __idricManaged486: 1751 branches, 3155 registers
+work/contingency/degree-plan-test.lua:19: Scale-degree cases expanded again
+Patched DEX
+Key.degree_semitones __idricManaged486: 14 branches, 49 registers
+Previous startup (expect rejection)
+work/contingency/first-run-test.lua:53: First resume must show controls without blocking on validation or storage
+Patched startup
+PASS	First-run transport: checked defaults, one staged write, stale or cancelled work, early editing, errors and retry

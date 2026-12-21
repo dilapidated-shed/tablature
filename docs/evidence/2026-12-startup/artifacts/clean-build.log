@@ -1,0 +1,47 @@
+6e1c9619a96f28494ad891a32a06edfb72f3e25b
+Idris 2, version 0.8.0-e7e03fdc8
+make: Entering directory 'pinned-ndk/dex/idric'
+compiler-tools/Idric/_/build/exec/idris2 --build backend.ipkg
+ 1/20: Building Backend.DEX.Hash (src/Backend/DEX/Hash.idr)
+ 2/20: Building Backend.DEX.IR (src/Backend/DEX/IR.idr)
+ 3/20: Building Backend.DEX.Invoke (src/Backend/DEX/Invoke.idr)
+ 4/20: Building Backend.DEX.Placement (src/Backend/DEX/Placement.idr)
+ 5/20: Building Backend.DEX.Encode (src/Backend/DEX/Encode.idr)
+ 6/20: Building Backend.DEX.FrameworkClasses (src/Backend/DEX/FrameworkClasses.idr)
+ 7/20: Building Backend.DEX.EncodeCallbackShell (src/Backend/DEX/EncodeCallbackShell.idr)
+ 8/20: Building Backend.DEX.Foreign (src/Backend/DEX/Foreign.idr)
+ 9/20: Building Backend.DEX.Lower (src/Backend/DEX/Lower.idr)
+10/20: Building Backend.DEX.Callback (src/Backend/DEX/Callback.idr)
+11/20: Building Backend.DEX.Capabilities (src/Backend/DEX/Capabilities.idr)
+12/20: Building Backend.DEX.NativeContract (src/Backend/DEX/NativeContract.idr)
+13/20: Building Backend.DEX.ValueLayout (src/Backend/DEX/ValueLayout.idr)
+14/20: Building Backend.DEX.Heap (src/Backend/DEX/Heap.idr)
+15/20: Building Backend.DEX.ManagedBoundary (src/Backend/DEX/ManagedBoundary.idr)
+16/20: Building Backend.DEX.RuntimeArgs (src/Backend/DEX/RuntimeArgs.idr)
+17/20: Building Backend.DEX.Unpack (src/Backend/DEX/Unpack.idr)
+18/20: Building Backend.DEX.Smali (src/Backend/DEX/Smali.idr)
+19/20: Building Backend.DEX.Codegen (src/Backend/DEX/Codegen.idr)
+Warning: We are about to implicitly bind the following lowercase names.
+You may be unintentionally shadowing the associated global definitions:
+  variables is shadowing Backend.DEX.Heap.variables
+
+Backend.DEX.Codegen:51:1--52:83
+ 51 | classify_value_type :
+ 52 |   List (Name, TypeReference) -> Term variables -> Either String FrameworkValueType
+
+Warning: We are about to implicitly bind the following lowercase names.
+You may be unintentionally shadowing the associated global definitions:
+  variables is shadowing Backend.DEX.Heap.variables
+
+Backend.DEX.Codegen:73:1--75:77
+ 73 | parse_source_signature :
+ 74 |   List (Name, TypeReference) -> Term variables ->
+ 75 |   Either String (List FrameworkValueType, FrameworkValueType, ForeignEffect)
+
+20/20: Building Backend.DEX.Main (src/Backend/DEX/Main.idr)
+Now compiling the executable: idric-dex
+cp "compiler-tools/Idric/_/build/exec/idris2_app/libidris2_support.so" build/exec/idric-dex_app/
+make: Leaving directory 'pinned-ndk/dex/idric'
+Idris 2, version 0.8.0-e7e03fdc8
+dfe0436d28f7a686d366320b3c8201a01f7f8b998718b9846e94e7a8864755a2  results/pristine/chordreader-pitch.dex
+PASS clean direct DEX

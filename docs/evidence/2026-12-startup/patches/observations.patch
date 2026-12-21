@@ -1,0 +1,554 @@
+diff --git a/.github/workflows/idric-chordreader.yml b/.github/workflows/idric-chordreader.yml
+index 1c0752e..ad18f7d 100644
+--- a/.github/workflows/idric-chordreader.yml
++++ b/.github/workflows/idric-chordreader.yml
+@@ -220,2 +220,4 @@ jobs:
+             build/exec/startup-host-benchmark.tsv
++            build/exec/startup-checked.tsv
++            build/exec/startup-presentation.tsv
+             build/exec/dictionary-index.sha256
+@@ -232,2 +234,3 @@ jobs:
+             build/exec/android-restored.log
++            build/exec/android-startup-*
+             build/exec/android-interaction-latency.log
+diff --git a/Makefile.idric b/Makefile.idric
+index a0ca5ca..1b642c0 100644
+--- a/Makefile.idric
++++ b/Makefile.idric
+@@ -98,3 +98,3 @@ comparisons: build/exec/lua-host
+ .PHONY: startup-benchmark
+-startup-benchmark:
++startup-benchmark: build/exec/lua-host
+ 	$(IDRIC) -Werror --check -p contrib --source-dir $(CORE) $(CORE)/StartupBench.idric
+@@ -103,2 +103,4 @@ startup-benchmark:
+ 	./build/exec/startup-bench 5 45 > build/exec/startup-host-benchmark.tsv
++	./build/exec/startup-bench phases > build/exec/startup-checked.tsv
++	./build/exec/lua-host contingency/startup-phases.lua "$(ROOT)" > build/exec/startup-presentation.tsv
+ 
+diff --git a/contingency/startup-phases.lua b/contingency/startup-phases.lua
+new file mode 100644
+index 0000000..ac49117
+--- /dev/null
++++ b/contingency/startup-phases.lua
+@@ -0,0 +1,88 @@
++-- SPDX-License-Identifier: GPL-3.0-or-later
++-- Host CPU only. Fresh Lua modules, warm filesystem, real synthetic file read.
++-- Stop before *any* worker reply. A callback is not a frame or touch dispatch.
++local root,path=assert(arg[1]),os.tmpname()
++local load_app=assert(loadfile(root.."/contingency/app.lua"))
++package.path=root.."/contingency/?.lua"
++package.loaded.music=assert(loadfile(root.."/contingency/managed-music.lua"))()
++local encode=load_app().encode
++local function fixture(n,reader)
++  local songs={}
++  for i=1,n do
++    songs[i]={id=tostring(i),title="Song "..i,
++      source=i==1 and "Am G\r\n🧪 verse\n" or ("C\n"..("Verse "..i.."\n"):rep(160))}
++  end
++  return encode({size=21,speed=20,instrument="Guitar",songs=songs,setlists={},
++    session={id=reader and "1" or "",screen=reader and "reading_song" or "song_library",
++      scroll=reader and 46 or 0,shift=reader and 2 or 0,capo=0}})
++end
++local function usec(seconds) return math.floor(seconds*1000000+0.5) end
++local function measure(round,name,bytes,tap)
++  if bytes then
++    local file=assert(io.open(path,"wb")); assert(file:write(bytes)); assert(file:close())
++  end
++  local view,first,pending,read_time,position,views=nil,nil,nil,nil,0,0
++  local platform={
++    read=function(request)
++      assert(request=="library.txt" and (read_time==nil or not bytes))
++      local start=os.clock()
++      if not bytes then
++        local missing,_,errno=io.open(path..".absent","rb")
++        assert(not missing and errno==2)
++        read_time=read_time or (os.clock()-start)
++        return nil
++      end
++      local input=assert(io.open(path,"rb"))
++      local raw=assert(input:read("a")); assert(input:close())
++      read_time=os.clock()-start
++      return raw
++    end,
++    write=function() error("Unexpected write during preview") end,
++    stage_library=function() error("Write before validation") end,
++    application_request=function() error("Unexpected synchronous check") end,
++    request_async=function(command)
++      assert(not pending and first)
++      pending=command
++      return true
++    end,
++    present=function(model)
++      view=model; first=first or os.clock(); views=views+1
++    end,
++    scroll=function(value) position=value end,scroll_position=function() return position end
++  }
++  package.loaded.music=nil; package.loaded.work=nil; package.loaded.app=nil
++  collectgarbage("collect")
++  local start=os.clock()
++  package.loaded.music=assert(loadfile(root.."/contingency/managed-music.lua"))()
++  local app=require("app")
++  local loaded=os.clock()
++  local reader=app.new(platform)
++  reader.event("resume","","")
++  local resumed=os.clock()
++  assert(views==1 and pending)
++  local elapsed="-"
++  if tap then
++    local button=false
++    for _,action in ipairs(view.actions) do if action.id==tap then button=true end end
++    assert(button,"Missing early tap target")
++    local began=os.clock()
++    reader.event(tap,"","")
++    local finished=os.clock()
++    assert(views==2)
++    if tap=="new" then assert(view.editable and view.body=="")
++    elseif tap=="library" then assert(view.actions[1].id=="back-reader")
++    else assert(view.title=="Song 1" and view.body=="Am G\r\n🧪 verse\n") end
++    elapsed=usec(finished-began)
++  else assert(#view.actions==0) end
++  print(table.concat({round,name,bytes and #bytes or 0,usec(loaded-start),usec(read_time),
++    usec(first-loaded-read_time),usec(first-start),usec(resumed-start),
++    pending:sub(1,1),#pending,tap or "-",elapsed},"\t"))
++end
++print("round\tcase\tbytes\tmodules_us\tread_us\tnew_to_model_ex_read_us\tmodel_us\tresume_us\tqueued\trequest_bytes\tverified_input\tcallback_us")
++local samples={{"missing",false,"new"},{"saved-empty",fixture(0,false)},{"list-2",fixture(2,false),"open:1"},
++  {"reader-2",fixture(2,true),"library"},{"list-56",fixture(56,false),"open:1"},
++  {"reader-56",fixture(56,true),"library"},{"reader-560",fixture(560,true),"library"}}
++for round=1,15 do
++  for i=1,#samples do measure(round,table.unpack(samples[round%2==1 and i or #samples+1-i])) end
++end
++assert(os.remove(path))
+diff --git a/docs/startup-latency.md b/docs/startup-latency.md
+index 5bd1965..4c21bd1 100644
+--- a/docs/startup-latency.md
++++ b/docs/startup-latency.md
+@@ -2,2 +2,78 @@
+ 
++## December 14 investigation
++
++The baseline is the saved reader at `21470de3a7b57dd78a69f62c12a35cbb2770d7f3`.
++Its ARM64 development APK (1002, SHA-256
++`4990c022e171ffe5971c6510f0d2a78640125b6d1506f6a9e3d3d1550de628c4`)
++contains the same managed payload as the [December 11 emulator build](https://github.com/dilapidated-shed/tablature/actions/runs/48852186784/artifacts/16560717209).
++The Lua startup path changed between these builds. No installed phone
++version or phone timing is inferred from this comparison.
++
++### What still runs on the window thread
++
++1. `ANativeActivity_onCreate` in `android-native/platform.c` sets up normal
++   platform Views, callbacks, the listener and the timer. `reader_start`
++   in `lua-runtime.c` creates the Lua state and installs the asset loader.
++2. Before requiring `app`, `platform_load_idric` reads the full asset,
++   compares an existing read-only private copy byte for byte, or stages
++   a 0400 replacement with sync and rename. It loads `Idric.Generated`
++   and resolves four static methods. A file cache hit still pays class
++   loading and any ART verification. The initial library can even be empty.
++3. `contingency/app.lua` reads `library.txt` in full, decodes length-prefixed
++   UTF-8 fields, copies the songs and originals, resolves the session and
++   hands off a model. The native adapter builds Views. A reader preview
++   labels the original text and allows Songs and scrolling. A saved empty
++   list has no active commands until validation finishes.
++4. The coroutine submits work immediately. In a saved reader the checked
++   worker recognizes the selected source (`c`) and renders distinct original
++   spellings with the saved key, shift and capo (`j`). Lua maps spans and
++   updates the preview on delivery. A saved list skips both. Validation
++   (`v`) checks one snapshot through 32 KiB, otherwise groups of whole
++   songs and a cross-song index. Encoding, polling, a final byte-for-byte
++   file check and enabling editing still use the window thread. A 20 ms
++   timer delivers results. Multiple updates can precede the same frame.
++
++### Cost of one pattern match
++
++In the December 11 full process logs the setlist screen used no chart
++request. Yet ART verified `__idricManaged486` on the main thread. The
++generated plan names it `Key.degree_semitones`. The two rows below are
++individual upgraded-library, cache-hit x86_64 launches. All entries are
++milliseconds. Verification is included in class time, which is included
++in startup. Resume follows startup.
++
++| API | Stage | Class | Of which verification | View call | Reader startup | Resume |
++| --- | ---: | ---: | ---: | ---: | ---: | ---: |
++| 29 | 3 | 268 | 197.171 | 13 | 286 | 124 |
++| 34 | 2 | 187 | 150.372 | 22 | 216 | 272 |
++
++The mode-first table already had 1,751 constant alternatives in the
++compiler's intermediate form. On the pinned compiler the private helper
++now takes degree first. Both modes still agree at degrees 1, 2, 4 and 5.
++All 2,142 KeyRows results match the archived bytes. The managed DEX fell
++from 933,872 to 609,368 bytes. The method used 163,312 then 1,059 code
++units. Only its body and two argument moves at its caller changed.
++The CI target `degree-plan-test` checks branch and register counts by source
++name. A change in generated names alone does not break that check.
++
++### First run and evidence
++
++When no file exists, the initial resume used to validate and synchronously
++write defaults. It now uses the existing checked worker and private staging
++worker. New, Import and an incoming share can supersede that session before
++publication. The app requires exact checked bytes and file absence before
++publishing the first snapshot. It can retry after a refusal. A process
++closed before the first write may start again with no defaults file.
++Existing songbooks still use the saved-state path, including refusal of
++unreadable or changed data. The checked core, file format and cache rules
++remain the same.
++
++`make -f Makefile.idric comparisons` exercises missing, saved empty and
++populated states, including early actions and stale replies.
++`startup-benchmark` emits the host Lua model and callback intervals as
++well as in-process Chez request times. See the [Android frame and input
++probe](../examples/autogenerated/chordreader-startup/observer.md) for the
++separate device observations. A smaller DEX does not determine a startup
++duration. The edited build has no Android or physical C67 timing here.
++
+ ## December 13 C67 reader update
+@@ -23,3 +99,3 @@ The checked core still runs on all the data. DEX loading, the initial
+ private file read, Lua framing and View construction remain synchronous.
+-An installation with no saved file retains the original initial save.
++That revision retained the original synchronous initial save on first run.
+ The time to full controls can include both chart work and library checks.
+diff --git a/examples/autogenerated/chordreader-startup/degree-attempt.md b/examples/autogenerated/chordreader-startup/degree-attempt.md
+new file mode 100644
+index 0000000..ea8f7ac
+--- /dev/null
++++ b/examples/autogenerated/chordreader-startup/degree-attempt.md
+@@ -0,0 +1,36 @@
++# Why opening the song list verifies the notes of a scale
++
++## Question and type sketch
++
++The public operation `diatonic_note : WrittenKey → Number → Maybe WrittenNote`
++uses `degree_semitones : key_mode → Number → Maybe Integer`. These functions
++are pure. Degrees 1 through 7 have written spellings. Zero and all degrees
++above 7 give Nothing. The tonic and mode must remain independent of the
++degree. Major and natural minor differ at the third, sixth and seventh.
++The checked host program and the managed DEX export must use the same
++source. No new FFI, persisted fields, or unchecked spelling tables.
++
++Compare the original overlapping clauses with one case on degree followed
++by a mode choice only where needed. Compare both against retained KeyRows
++bytes for the 42 keys, every degree from 0 through 8, and all key pairs.
++Use the real generated method body to check size. Keep Android verification
++timing separate from code size. Keep the old source as a compiler regression
++case even if the app gets a shorter formulation.
++
++For host timing, `phase_trial : Number → (Text, Text) → IO ()` receives
++a round number, a phase name and an immutable command. Use the existing
++`application_request : Text → Text` and monotonic clock. Require success
++and complete byte agreement on validation. Keep the input construction,
++Lua, disk, worker scheduling, DEX verification, Views and Android frame
++timing outside this estimate.
++
++## Result
++
++The private helper now takes degree first and mode second. The two
++independent compilations produced identical 609,368-byte DEX files.
++The eight degree decisions and three pairs of mode alternatives compile
++to 14 equality branches. The generated method uses 49 registers. Its
++predecessor had 1,751 branches and 3,155 registers. The CI plan check
++rejects the old method, and the unchanged public key tests reproduce all
++2,142 earlier rows. See [the investigation](../../../docs/startup-latency.md)
++for the timing evidence and remaining work on the window thread.
+diff --git a/examples/autogenerated/chordreader-startup/observer.md b/examples/autogenerated/chordreader-startup/observer.md
+new file mode 100644
+index 0000000..5d3ebd9
+--- /dev/null
++++ b/examples/autogenerated/chordreader-startup/observer.md
+@@ -0,0 +1,54 @@
++# Restored reader frame and first input
++
++The observer extends the hosted Android acceptance test. Its input is a
++fresh process after force-stop, with the existing scrolled chart and the
++verified DEX cache intact. Its output is a per-run log and a TSV receipt.
++The Activity layer, the first app presentation and the first verified
++input are three distinct observations.
++
++## Types and constraints
++
++* `fresh_layer : Text → Text → Maybe Text` compares two SurfaceFlinger
++  inventories. Require a unique newly created application buffer layer.
++* `first_present : Integer → Integer → Text → Maybe Integer` takes the
++  first View time, tap marker and layer history. Times are device
++  monotonic nanoseconds. A missing value means no usable frame evidence.
++* `interaction_times` reads two device log markers and the exact main
++  thread's first View and completed input. Validate the transition with a
++  fresh accessibility tree, and verify that the same PID stayed live.
++
++This test injects a real tap only after the existing restoration assertions.
++The observed time from the launch command through the first successful
++callback includes waits for the checked chart, the library, scrolling,
++ADB and accessibility. It is an upper bound on when that input could work.
++The tap command to callback interval includes Android's input command startup.
++Neither measures when the resulting pixels appear or when Songs first works.
++
++## What the emulator records
++
++The workflow retains `build/exec/android-startup-<run>-api<level>*`. Pair
++the trial with the same run and API's `android-emulator.receipt.tsv` for
++the emulator fingerprint and installed APK digest. The TSV reports elapsed
++nanoseconds from a marker written immediately before `am start` in the
++device shell. A second marker immediately precedes `input tap`. Android
++[logcat's monotonic conversion](https://android.googlesource.com/platform/system/logging/+/refs/heads/master/liblog/logprint.cpp)
++supplies the app and shell times at microsecond resolution. The raw
++process log also retains ART warnings. The trial includes cold process
++creation and allows warm filesystem pages.
++
++For one exact Activity layer created after force-stop, the frame source
++is [SurfaceFlinger's frame history](https://android.googlesource.com/platform/frameworks/native/+/ee4bf4c9660809e7fb967cccfd6bdcfc67b3b113/services/surfaceflinger/FrameTracker.cpp#238).
++The observer reads the first nonempty slot in the [128-slot ring](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android10-s3-release/services/surfaceflinger/FrameTracker.h).
++The dump omits the current slot. The first actual presentation timestamp
++must lie between the app's initial View construction log and the tap command.
++A missing or ambiguous surface, truncated or full ring, unresolved first
++fence or inconsistent clock yields `UNKNOWN`. There is no substitute from
++the splash, a later frame or `VIEW_PRESENT`. The raw inventories and history
++stay in the surface log. SurfaceFlinger can [use a refresh timestamp when a fence is absent](https://android.googlesource.com/platform/frameworks/native/+/544b11d/services/surfaceflinger/Layer.cpp#1074).
++This measures the compositor's report for the app buffer. Which chart text
++was visible and when a physical display emitted light remain unverified.
++
++The input probe reuses the first ready reader's accessibility bounds.
++It requires a successful main-thread Key & capo callback and then observes
++both capo controls. It closes the panel before the existing background test.
++Missing event evidence fails the input test independently of the frame result.
+diff --git a/examples/autogenerated/chordreader/AndroidAcceptance.idric b/examples/autogenerated/chordreader/AndroidAcceptance.idric
+index 9396b87..5fa0348 100644
+--- a/examples/autogenerated/chordreader/AndroidAcceptance.idric
++++ b/examples/autogenerated/chordreader/AndroidAcceptance.idric
+@@ -194,3 +194,3 @@ startup_controls xml =
+ 
+-wait_for_start : Target → Nat → IO ()
++wait_for_start : Target → Number → IO Text
+ wait_for_start target Z = fail_check "Startup did not reach the reader or songbook controls"
+@@ -198,3 +198,3 @@ wait_for_start target (S remaining) = do
+   xml ← ui target
+-  if startup_controls xml then pure ()
++  if startup_controls xml then pure xml
+     else do sleep 1; wait_for_start target remaining
+@@ -204,3 +204,3 @@ start_application target = do
+   ignore (remote target ["am", "start", "-n", activity_name])
+-  wait_for_start target 10
++  ignore (wait_for_start target 10)
+ 
+@@ -602,2 +602,126 @@ single_startup_view pid log =
+ 
++-- Accept the Activity buffer only. Exclude splash screens, task leashes,
++-- SurfaceViews and names that merely contain our package or component.
++fresh_layer : Text → Text → Maybe Text
++fresh_layer before current = do
++  guard (not (any (isPrefixOf "UNAVAILABLE") [before, current]))
++  guard (any (\name ⇒ isInfixOf "StatusBar" name || isInfixOf "NavigationBar" name)
++    (lines before))
++  [layer] ← pure (filter matches (map trim (lines current))) | _ ⇒ Nothing
++  guard (not (elem layer (map trim (lines before))))
++  pure layer
++  where
++    matches : Text → Bool
++    matches name = case forget (Data.Text.split (≟ '#') name) of
++      [component, serial] ⇒ elem component [activity_name, activity_name ++ "(BLAST)"] &&
++        serial /= "" && all isDigit (unpack serial)
++      _ ⇒ False
++
++-- FrameTracker dumps 127 completed slots in order after its refresh period.
++-- Require leading unused slots so the earliest sample hasn't been evicted.
++-- The second column is actualPresentTime. Never skip a pending first fence.
++first_present : Integer → Integer → Text → Maybe Integer
++first_present view_time tap_time raw = do
++  period :: slots ← pure (filter (/= "") (map trim (lines raw))) | _ ⇒ Nothing
++  refresh ← parsePositive {a=Integer} period
++  guard (refresh > 0 && length slots ≟ 127)
++  let empty = ["0", "0", "0"]
++      history = map words slots
++  guard (head' history ≟ Just empty)
++  first :: rest ← pure (dropWhile (≟ empty) history) | _ ⇒ Nothing
++  [_, actual, _] ← pure first | _ ⇒ Nothing
++  let valid = \row ⇒ length row ≟ 3 && row /= empty &&
++        all (\value ⇒ isJust (parsePositive {a=Integer} value)) row
++  guard (all valid (first :: rest))
++  presented ← parsePositive {a=Integer} actual
++  guard (presented >= view_time && presented < tap_time && presented > 0 &&
++    presented < 9223372036854775807)
++  pure presented
++
++-- Keep integer nanoseconds for the join with SurfaceFlinger. Logcat -v usec
++-- reports only six fractional digits and converts log times to monotonic.
++log_time : Text → Maybe Integer
++log_time entry = do
++  stamp ← head' (words entry)
++  [whole, fraction] ← pure (forget (Data.Text.split (≟ '.') stamp)) | _ ⇒ Nothing
++  guard (whole /= "" && length (unpack fraction) ≟ 6 && all isDigit (unpack (whole ++ fraction)))
++  micros ← parsePositive {a=Integer} (whole ++ fraction)
++  pure (micros × 1000)
++
++interaction_times : Text → Text → Text → Maybe (Integer, Integer, Integer, Integer)
++interaction_times pid nonce log = do
++  let entries = lines log
++      app = filter (\line ⇒ isPrefixOf [pid, pid, "I", "ChordReader:"] (drop 1 (words line))) entries
++      marker = \name ⇒ filter (\line ⇒ drop 3 (words line) ≟ ["I", "TablatureProbe:", nonce, name]) entries
++  [launch] ← pure (marker "launch") | _ ⇒ Nothing
++  [tap] ← pure (marker "tap") | _ ⇒ Nothing
++  [view] ← pure (filter initial_view app) | _ ⇒ Nothing
++  [resume, clicked] ← pure (filter (isInfixOf "EVENT_LATENCY event=") app) | _ ⇒ Nothing
++  guard (successful "EVENT_LATENCY event=resume " resume &&
++         successful "EVENT_LATENCY event=key-menu " clicked && healthy_log (unlines app))
++  began ← log_time launch
++  built ← log_time view
++  resumed ← log_time resume
++  sent ← log_time tap
++  completed ← log_time clicked
++  guard (began < built && built <= resumed && resumed < sent && sent < completed)
++  pure (began, built, sent, completed)
++
++marked : Target → Text → Text → List Text → IO ()
++marked target nonce name arguments =
++  ignore (device target ["shell", "-n",
++    escapeCmd ["log", "-p", "i", "-t", "TablatureProbe", nonce ++ " " ++ name] ++
++    " && " ++ escapeCmd arguments])
++
++-- Missing SurfaceFlinger support is an unknown measurement. Keep the raw
++-- diagnostic and continue testing the independent interaction.
++surface_stats : Target → List Text → IO Text
++surface_stats target arguments = do
++  (output, status) ← System.Escaped.run ["timeout", "10", target.adb, "-s", target.serial,
++    "shell", "-n", escapeCmd (["dumpsys", "SurfaceFlinger"] ++ arguments)]
++  pure (if status ≟ 0 then output else "UNAVAILABLE exit=" ++ show status ++ " " ++ trim output)
++
++observe_restoration : Target → Text → Text → Text → Text → IO ()
++observe_restoration target nonce pid previous_layers closed = do
++  let base = "android-startup-" ++ nonce
++  retain (base ++ "-closed.xml") closed
++  require "The restored reader has a closed key menu before the timed tap"
++    (panel_matches closed ["key-menu"] ["capo-down", "capo-up"])
++  Just (x, y) ← pure (button_position "key-menu" closed)
++    | Nothing ⇒ fail_check "Key menu has no visible target"
++  marked target nonce "tap" ["input", "tap", show x, show y]
++  current_layers ← surface_stats target ["--list"]
++  let selected = fresh_layer previous_layers current_layers
++  history ← case selected of
++    Just layer ⇒ surface_stats target ["--latency", layer]
++    Nothing ⇒ pure "UNAVAILABLE no unique fresh Activity layer"
++  retain (base ++ "-surface.log") ("BEFORE\n" ++ previous_layers ++ "\nAFTER\n" ++
++    current_layers ++ "\nLAYER\n" ++ fromMaybe "UNKNOWN" selected ++ "\nHISTORY\n" ++ history)
++  opened ← ui target
++  retain (base ++ "-opened.xml") opened
++  process_log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "--pid", pid]
++  retain (base ++ "-process.log") process_log
++  log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "-v", "monotonic",
++    "-v", "usec", "-s", "TablatureProbe:I", "ChordReader:I"]
++  retain (base ++ "-events.log") log
++  live ← remote target ["pidof", package_name]
++  require "The first tap opened the key controls in the restored process"
++    (trim live ≟ pid && isInfixOf ("package=\"" ++ package_name ++ "\"") opened &&
++     panel_matches opened ["key-menu", "capo-down", "capo-up"] ["edit", "share"])
++  Just (began, built, sent, completed) ← pure (interaction_times pid nonce log)
++    | Nothing ⇒ fail_check "Missing or ambiguous launch and first successful tap timestamps"
++  let frame = first_present built sent history
++      elapsed = maybe "UNKNOWN" (\stamp ⇒ show (stamp − began)) frame
++      receipt = "pid\t" ++ pid ++ "\nlaunch_monotonic_ns\t" ++ show began ++
++        "\nlaunch_to_first_view_call_end_ns\t" ++ show (built − began) ++
++        "\nlaunch_to_first_surface_present_ns\t" ++ elapsed ++
++        "\nlaunch_to_first_verified_key_menu_callback_ns\t" ++ show (completed − began) ++
++        "\ntap_command_to_callback_ns\t" ++ show (completed − sent) ++ "\n"
++  retain (base ++ ".tsv") receipt
++  putStrLn receipt
++  click target "key-menu"
++  restored ← ui target
++  require "The timing probe leaves the key menu closed"
++    (panel_matches restored ["key-menu"] ["capo-down", "capo-up"])
++
+ -- The shell's --eu flag sets a Parcelable extra, but does not migrate it to
+@@ -709,2 +833,35 @@ self_test = do
+       good = shown ++ render ++ validated
++  let layer = activity_name ++ "#15"
++      prior = "StatusBar#5\nSplash Screen " ++ activity_name ++ "#10\n"
++  require "Only the unique fresh Activity buffer can supply a frame time"
++    (fresh_layer prior (prior ++ layer) ≟ Just layer &&
++     isNothing (fresh_layer prior prior) &&
++     isNothing (fresh_layer "" layer) &&
++     isNothing (fresh_layer prior ("UNAVAILABLE exit=124\n" ++ layer)) &&
++     isNothing (fresh_layer (prior ++ layer) layer) &&
++     isNothing (fresh_layer prior (layer ++ "\n" ++ activity_name ++ "#16")))
++  let frame_row = "30 70 50\n"
++      ring = "16666666\n" ++ concat (replicate 125 "0 0 0\n")
++      first = first_present 40 90
++  require "The first actual presentation differs from desired and ready times"
++    (first (ring ++ frame_row ++ "55 85 65\n") ≟ Just 70)
++  require "Missing, wrapped, malformed, stale or unresolved first frames stay unknown"
++    (all (\raw ⇒ isNothing (first raw))
++      [ring, ring ++ frame_row, "16666666\n" ++ concat (replicate 127 frame_row),
++       ring ++ "30 0 31\n" ++ frame_row, ring ++ "30 abc 31\n" ++ frame_row,
++       ring ++ "30 39 31\n" ++ frame_row, ring ++ "30 90 31\n" ++ frame_row,
++       ring ++ "30 9223372036854775807 31\n" ++ frame_row])
++  let mark = "1.000001 21 21 I TablatureProbe: trial launch\n"
++      tap_mark = "2.080002 22 22 I TablatureProbe: trial tap\n"
++      cold = mark ++ "1.020001 61 61 I ChordReader: " ++ preview ++
++        "1.030001 61 61 I ChordReader: " ++ resumed
++      callback = "2.110002 61 61 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=1\n"
++      times = interaction_times "61" "trial"
++  require "Launch and first verified callback share the fresh process and monotonic epoch"
++    (times (cold ++ tap_mark ++ callback) ≟ Just (1000001000, 1020001000, 2080002000, 2110002000) &&
++     isNothing (times (cold ++ callback)) &&
++     isNothing (times (mark ++ cold ++ tap_mark ++ callback)) &&
++     isNothing (times (cold ++ tap_mark ++ callback ++ callback)) &&
++     isNothing (times (cold ++ tap_mark ++ "2.140002 61 68 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=1\n")) &&
++     isNothing (times (cold ++ tap_mark ++ "2.140002 61 61 I ChordReader: EVENT_LATENCY event=key-menu elapsed_ms=3 success=0\n")))
+   require "Startup admits the library after the checked song and reuses its tree and chart"
+@@ -1007,3 +1164,5 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
+   before_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+-  start_application target
++  previous_layers ← surface_stats target ["--list"]
++  marked target nonce "launch" ["am", "start", "-n", activity_name]
++  restored_view ← wait_for_start target 10
+   reopened ← stored target
+@@ -1013,2 +1172,4 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
+   restored_pid ← remote target ["pidof", package_name]
++  require "Restored chart is in a fresh process"
++    (trim restored_pid /= trim timing_pid && trim restored_pid /= "" && all isDigit (unpack (trim restored_pid)))
+   let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
+@@ -1030,2 +1191,3 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
+     (in_order [checked_refresh, ready_reader, viewport] (lines restored_log))
++  observe_restoration target nonce (trim restored_pid) previous_layers restored_view
+   ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
+diff --git a/examples/autogenerated/chordreader/StartupBench.idric b/examples/autogenerated/chordreader/StartupBench.idric
+index f2ccb18..6ad2119 100644
+--- a/examples/autogenerated/chordreader/StartupBench.idric
++++ b/examples/autogenerated/chordreader/StartupBench.idric
+@@ -104,2 +104,31 @@ run rounds line_count = do
+ 
++-- Each command is timed in the running Chez process. Do not time the
++-- process-per-request adapter used by the Lua integration assertions.
++phase_trial : Number → (Text, Text) → IO ()
++phase_trial round (phase, command) = do
++  start ← clockTime Monotonic
++  let answer = application_request command
++  let checksum = consume answer
++  finish ← clockTime Monotonic
++  if successful answer && (not (isPrefixOf "v" command) || drop_one answer ≟ drop_one command)
++    then putStrLn (show round ++ "\t" ++ phase ++ "\t" ++ show (length command) ++
++          "\t" ++ show (toNano finish − toNano start) ++ "\t" ++ show checksum)
++    else do putStrLn ("FAIL\trefused or changed " ++ phase); exitFailure
++  where
++    drop_one : Text → Text
++    drop_one value = pack (drop 1 (unpack value))
++
++phase_trials : IO ()
++phase_trials = do
++  let source = "Am G\r\n" ++ concat (replicate 160 "Verse 2\n")
++      song = \body ⇒ encode_library (update_reader (import_song "1" "Song 1" body) initial_reader)
++      requests = [("validate-empty", "v" ++ encode_library initial_reader),
++                  ("validate-song", "v" ++ song source),
++                  ("validate-group", "v" ++ song (concat (replicate 25 source))),
++                  ("recognise", "c" ++ source),
++                  ("render-compact", "j" ++ song "Am\nG")]
++  putStrLn "round\tphase\tinput_scalars\telapsed_ns\tchecksum"
++  traverse_ (\round ⇒ traverse_ (phase_trial round)
++    (if mod (the Integer (cast round)) 2 ≟ 0 then requests else reverse requests)) [0 .. 15]
++
+ main : IO ()
+@@ -109,2 +138,3 @@ main = do
+     [_] ⇒ run 5 45
++    [_, "phases"] ⇒ phase_trials
+     [_, rounds_text, lines_text] ⇒
+@@ -121,3 +151,3 @@ main = do
+     _ ⇒ do
+-      putStrLn "Usage: startup-bench [rounds lines-per-chart]"
++      putStrLn "Usage: startup-bench [phases | rounds lines-per-chart]"
+       exitFailure

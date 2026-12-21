@@ -1,0 +1,5 @@
+revision	library_bytes	initial_title	synchronous_commands_through_resume	worker_replies_to_checked_chart	pending_at_checked_chart	synchronous_count_to_chart	writes_to_chart
+cc6bec0	1462	First	k,p,p,v	2	none	4	0
+cc6bec0	79222	Opening songbook	k,p,p	6	none	3	0
+21470de	1462	First	none	2	v	0	0
+21470de	79222	First	none	2	v	0	0
