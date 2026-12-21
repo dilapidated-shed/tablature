@@ -2,18 +2,38 @@
 
 ## Reading a song
 
-The full-song chord list begins collapsed beneath **Chord changes (N)**. Opening
-it reveals the existing fingering buttons; closing it returns that space to the
-chart. It uses the same checked, transposed chord names and cached reader view.
-The disclosure state is temporary, closes when another song opens or the app is
-recreated, and causes no library write or additional chart calculation.
+The first row returns to **Songs** or transposes by one semitone. The next
+row starts or pauses scrolling and sets the speed. The third row opens one
+panel at a time. Tap the selected panel again to close it.
+
+| Panel | Actions |
+| --- | --- |
+| Changes (N) | Show the distinct chords in their current spelling and tap one for fingerings. |
+| Key & capo | Change the capo, transpose between declared keys or choose a spelling. Original spellings appears when a spelling preference is active. |
+| Song menu | Edit, share or save a file. Clean up a chart or restore its original. Go to Setlists or Settings. Delete song opens a separate confirmation. |
+
+The panel scrolls independently of the chart, so opening it partway through a
+song shows its first row. The panel choice is temporary. Opening or closing it
+reuses the checked chart and saves no menu state. A changed chart position is
+still saved. Returning from a fingering or reopening the app closes the panel.
+If the panel fills a short window, the scroll timer waits for a visible chart.
+Earlier versions included utility rows in the saved pixel offset. A previously
+scrolled song can reopen a few lines further down on the first upgrade. The old
+row heights depend on the screen and font, so the app keeps the saved offset
+instead of estimating a conversion.
+
+Songs and setlists use a full row for each title. **Resume song** returns to
+the selected chart with its key, capo and reading position. Choosing a song by
+title opens it from the beginning. Editors keep **Save** and **Cancel** above
+the fields. Cancel returns to the screen that opened the form.
 
 ## Removing embedded advertisements
 
 **Automatic cleanup** starts on and is available in the import form and Settings.
 It applies when saving a new song. Existing saved songs, reopening a restored
 original, and explicitly editing a saved song do not silently trigger cleanup.
-**Clean up** also works with automatic cleanup off.
+**Song menu** includes **Clean up** even with automatic cleanup off. It offers
+**Revert original** only when the saved backup differs from the working text.
 
 The recognizer removes only a complete embedded video-advertising wrapper with
 its header, playlist structure, and closing controls. Chordless passages,

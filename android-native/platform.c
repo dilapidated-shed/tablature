@@ -881,7 +881,10 @@ static int timer_tick(int descriptor, int events, void *data) {
     uint64_t ticks;
     if (read(descriptor, &ticks, sizeof ticks) == sizeof ticks) {
         if (platform->scroll_pending) platform_scroll(platform, platform->requested_scroll);
-        if (platform->reader) reader_tick(platform->reader, (unsigned)(ticks * 20));
+        /* An expanded chord list can fill a short landscape window. Don't
+         * advance the saved offset until the chart has a visible viewport. */
+        if (platform->reader && !platform->scroll_pending)
+            reader_tick(platform->reader, (unsigned)(ticks * 20));
     }
     return 1;
 }

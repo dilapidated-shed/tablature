@@ -53,6 +53,19 @@ local function preserved()
   assert(table.concat(state.setlists[1].ids,",") == "2,1,2","Reader projection changed a setlist")
 end
 local app=application.new(platform)
+local function has(id)
+  for _,button in ipairs(model.actions) do if button.id == id then return button end end
+end
+local function tap(id,title,body)
+  assert(has(id),"Action must be reachable: "..id)
+  app.event(id,title or "",body or "")
+end
+local function closed_reader()
+  local fixed={"library","down","up","scroll","slower","faster","chord-changes","key-menu","song-menu"}
+  assert(model.keep_screen_on and model.separate_panel and not model.active)
+  assert(model.fixed_actions == #fixed and #model.actions == #fixed,"Unexpected reader clutter")
+  for index,id in ipairs(fixed) do assert(model.actions[index].id == id,"Moved reader control: "..id) end
+end
 assert(model.body == normalized and #model.spans == 4 and position == 37,
   "Real checked startup changed chart text, highlighting or saved viewport")
 assert(model.spans[1][1] == 4 and model.spans[1][2] == 6 and
@@ -67,30 +80,76 @@ assert(calls.v == 1 and calls.j == 1 and presents == 1 and writes == 0,
 app.event("resume","","")
 assert(calls.v == 1 and calls.j == 1 and presents == 1,"Unchanged live resume repeated checked work")
 
-app.event("up","","")
+closed_reader()
+tap("song-menu")
+assert(has("edit") and has("share") and has("export") and has("delete-song") and
+  has("clean-up") and not has("revert-original") and not has("capo-up"))
+tap("chord-changes")
+assert(has("chord:Am") and not has("delete-song") and not has("written-key"))
+tap("key-menu")
+assert(has("written-key") and has("display-key") and not has("edit") and not has("chord:Am"))
+tap("key-menu")
+closed_reader()
+assert(position == 37 and calls.c == 1 and calls.j == 1 and calls.v == 1 and writes == 0,
+  "Panel switching changed the chart, viewport or admission")
+tap("up")
 assert(model.body == raised and stored().session.shift == 1,"Actual checked semitone action changed meaning")
 assert(model.spans[1][1] == 4 and model.spans[1][2] == 5,"Transposed highlight retained its old width")
 preserved()
-app.event("capo-up","","")
+tap("key-menu")
+tap("capo-up")
 assert(model.body == normalized and stored().session.capo == 1,"Actual capo action failed to cancel the chromatic step")
 preserved()
-app.event("capo-down","",""); app.event("down","","")
+tap("capo-down"); tap("down")
 assert(model.body == normalized,"Returning to original pitch changed rendering")
-app.event("display-key","",""); app.event("save","D major","")
+tap("display-key")
+assert(model.title_only and model.editable and #model.actions == 2 and has("cancel"))
+tap("save","D major","")
 assert(model.body == original and stored().display_key.source == "D major",
   "A display key changed unchanged original token spellings")
-app.event("clear-display-key","","")
+closed_reader()
+tap("key-menu"); tap("clear-display-key")
 assert(model.body == normalized,"Clearing a display preference did not restore normal rendering")
-app.event("written-key","",""); app.event("save","C major","D major")
+closed_reader()
+tap("key-menu"); tap("written-key"); tap("save","C major","D major")
 assert(model.body == written and stored().key_interval.letters == 1 and
   stored().key_interval.semitones == 2,"Declared key transition did not preserve letter and semitone meaning")
 preserved()
 
 position=61
+tap("song-menu"); tap("edit")
+assert(model.edit_title == "Synthetic Unicode chart" and model.body == original and not has("settings"))
+tap("cancel","Discard this title","Discard this draft")
+closed_reader()
+tap("song-menu"); tap("delete-song")
+assert(#model.actions == 2 and has("confirm-delete-song") and not has("library"))
+tap("cancel-delete-song")
+closed_reader()
+tap("song-menu"); tap("settings")
+assert(has("back-reader") and not model.keep_screen_on)
+tap("back-reader")
+assert(model.body == written and position == 61,"Settings lost the key or reading position")
+tap("library")
+assert(has("open:1").new_row and has("open:2").new_row,"Song titles must occupy separate rows")
+tap("import")
+assert(has("choose-file") and has("search-web") and has("fetch") and has("as-setlist"))
+tap("cancel")
+assert(has("new") and has("import"),"Cancelling import should return to Songs")
+tap("setlists"); tap("new-setlist"); tap("cancel")
+assert(has("setlist:1"),"Cancelling setlist creation should return to Setlists")
+tap("setlist:1"); tap("edit-setlist"); tap("cancel")
+assert(has("edit-setlist") and has("open:2"),"Cancelling setlist edit lost the current setlist")
+tap("back-reader")
+closed_reader()
+assert(model.body == written and position == 61 and stored().session.scroll == 61,
+  "Resume must retain chart, key and scroll position")
+preserved()
+tap("song-menu")
 assert(calls.c == 1,"A pitch or key change repeated original chart recognition")
 app.event("suspend","","")
 local before_views,before_calls=presents,calls.j
 app=application.new(platform)
+closed_reader()
 assert(model.body == written and position == 61 and calls.j == before_calls+1 and calls.c == 2,
   "Process recreation lost checked key settings or viewport")
 app.event("resume","","")
@@ -117,4 +176,4 @@ assert(files["library.txt"] == "corrupt" and writes == before_writes,
   "Unreadable startup bytes were overwritten")
 assert(not calls.b,"Production reader used the separate text rendering request")
 assert(os.remove(request_path))
-print("PASS\tLIVE checked startup: Unicode text/spans; one j; restored state; unchanged resume; transpose/capo; display/written keys; recreation; source/setlist preservation; checked corrupt-state refusal")
+print("PASS\tLIVE checked startup, reader menu reachability and isolation, cancel and resume, Unicode spans, transpose/capo, display/written keys, recreation, source/setlist preservation, corrupt-state refusal")
