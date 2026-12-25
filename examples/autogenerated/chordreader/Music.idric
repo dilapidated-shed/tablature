@@ -270,6 +270,15 @@ read_letter 'A' = Just a_note
 read_letter 'B' = Just b_note
 read_letter _ = Nothing
 
+-- At depth zero only an opening parenthesis may disappear before
+-- read_note. Reject impossible lyric words without parsing their suffix.
+public export
+possible_chord_start : Char → Bool
+possible_chord_start '(' = True
+possible_chord_start character = case read_letter character of
+  Just _ ⇒ True
+  Nothing ⇒ False
+
 read_accidentals : Integer → List Char → (Integer, List Char)
 read_accidentals value ('#' :: rest) = read_accidentals (value + 1) rest
 read_accidentals value ('♯' :: rest) = read_accidentals (value + 1) rest
@@ -402,15 +411,22 @@ read_modifiers (S fuel) characters chord =
          ({ alterations $= (++ [Chord_degree degree accidental]) } chord)
        Nothing ⇒ Left "Expected a degree after an accidental"
 
-normalise_groups : Number → List Char → Either Text (List Char)
-normalise_groups Z [] = Right []
-normalise_groups (S _) [] = Left "Unclosed chord parenthesis"
-normalise_groups depth ('(' :: rest) = normalise_groups (S depth) rest
-normalise_groups Z (')' :: rest) = Left "Unmatched chord parenthesis"
-normalise_groups (S depth) (')' :: rest) = normalise_groups depth rest
-normalise_groups (S depth) (',' :: rest) = normalise_groups (S depth) rest
-normalise_groups depth (character :: rest) =
-  map (character ::) (normalise_groups depth rest)
+-- Branch on the character first. Only ')' and ',' need the current
+-- depth. Mapping a cons over every recursive result used to expand this
+-- small loop into a very large managed method.
+normalise_groups : List Char → Number → List Char → Either Text (List Char)
+normalise_groups [] depth reversed = case depth of
+  Z ⇒ Right (reverse reversed)
+  S _ ⇒ Left "Unclosed chord parenthesis"
+normalise_groups ('(' :: rest) depth reversed = normalise_groups rest (S depth) reversed
+normalise_groups (')' :: rest) depth reversed = case depth of
+  Z ⇒ Left "Unmatched chord parenthesis"
+  S previous ⇒ normalise_groups rest previous reversed
+normalise_groups (',' :: rest) depth reversed = case depth of
+  Z ⇒ normalise_groups rest Z (',' :: reversed)
+  S _ ⇒ normalise_groups rest depth reversed
+normalise_groups (character :: rest) depth reversed =
+  normalise_groups rest depth (character :: reversed)
 
 canonical_structure : WrittenChord → WrittenChord
 canonical_structure chord = case (chord.quality, chord.extension, chord.alterations) of
@@ -432,5 +448,5 @@ parse_characters text characters = case read_note characters of
 public export
 parse_chord : Text → Either Text WrittenChord
 parse_chord text = do
-  characters ← normalise_groups 0 (unpack text)
+  characters ← normalise_groups (unpack text) 0 []
   parse_characters text characters

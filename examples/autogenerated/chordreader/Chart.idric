@@ -21,19 +21,14 @@ record PositionedChord where
   original : Text
   chord : WrittenChord
 
-utf8_width : Char → Number
-utf8_width character =
-  let scalar = ord character
-  in if scalar < 128 then 1
-     else if scalar < 2048 then 2
-     else if scalar < 65536 then 3
-     else 4
-
+-- The same scalar boundaries determine both encodings. Compare the Char
+-- directly so the managed path doesn't widen it to a signed Int twice.
 advance_position : SourcePosition → Char → SourcePosition
-advance_position position character = Source_position
-  (S position.scalar_offset)
-  (position.utf8_offset + utf8_width character)
-  (position.utf16_offset + if ord character < 65536 then 1 else 2)
+advance_position (Source_position scalar bytes units) character =
+  if character < '\x80' then Source_position (S scalar) (S bytes) (S units)
+  else if character < '\x800' then Source_position (S scalar) (bytes + 2) (S units)
+  else if character < '\x10000' then Source_position (S scalar) (bytes + 3) (S units)
+  else Source_position (S scalar) (bytes + 4) (units + 2)
 
 advance_text : SourcePosition → List Char → SourcePosition
 advance_text = foldl advance_position
@@ -41,7 +36,10 @@ advance_text = foldl advance_position
 ||| Brackets, bar lines and whitespace delimit chord candidates. Punctuation
 ||| inside a lyric word is retained; recognising a prefix must never eat lyrics.
 separator : Char → Bool
-separator character = isSpace character || elem character ['[', ']', '|']
+separator '[' = True
+separator ']' = True
+separator '|' = True
+separator character = isSpace character
 
 collect_token : SourcePosition → SourcePosition → List Char → List PositionedChord →
                 Maybe (List PositionedChord)
@@ -55,57 +53,64 @@ collect_token start end_position reversed found =
 ||| A and Am are valid chords and English words. On an ordinary lyric line a
 ||| bare token is ambiguous. The first invalid token rules out the whole line.
 chord_only_line : SourcePosition → SourcePosition → List Char → List PositionedChord →
-                  List Char → List PositionedChord
+                  List Char → Maybe (SourcePosition, List PositionedChord)
 chord_only_line position start reversed found [] =
-  maybe [] reverse (collect_token start position reversed found)
+  case collect_token start position reversed found of
+    Nothing ⇒ Nothing
+    Just chords ⇒ Just (position, reverse chords)
 chord_only_line position start reversed found (character :: rest) =
-  let next = advance_position position character
-  in if separator character
-       then case collect_token start position reversed found of
-         Nothing ⇒ []
-         Just chords ⇒ chord_only_line next next [] chords rest
-       else chord_only_line next start (character :: reversed) found rest
+  if separator character
+    then case collect_token start position reversed found of
+      Nothing ⇒ Nothing
+      Just chords ⇒ let next = advance_position position character
+                    in chord_only_line next next [] chords rest
+    else case reversed of
+      [] ⇒ if possible_chord_start character
+        then chord_only_line (advance_position position character) start [character] found rest
+        else Nothing
+      _ ⇒ chord_only_line (advance_position position character) start (character :: reversed) found rest
 
-bracketed : SourcePosition → Maybe (SourcePosition, List Char) → List Char → List PositionedChord
-bracketed position pending_bracket [] = []
-bracketed position pending_bracket ('[' :: rest) =
+-- Lines are already split. Return the position needed for the following
+-- line with the accepted interpretation, so the splitter needn't count
+-- Unicode widths a second time. Keep the scan tail recursive on long lines.
+bracketed : SourcePosition → Maybe (SourcePosition, List Char) → List PositionedChord →
+            List Char → (SourcePosition, List PositionedChord)
+bracketed position pending_bracket found [] = (position, reverse found)
+bracketed position pending_bracket found ('[' :: rest) =
   let next = advance_position position '['
-  in bracketed next (Just (next, [])) rest
-bracketed position pending_bracket (']' :: rest) =
+  in bracketed next (Just (next, [])) found rest
+bracketed position pending_bracket found (']' :: rest) =
   let next = advance_position position ']'
-      following = bracketed next Nothing rest
   in case pending_bracket of
-    Nothing ⇒ following
-    Just (start, reversed) ⇒ case parse_chord (pack (reverse reversed)) of
-      Left _ ⇒ following
-      Right chord ⇒ Positioned_chord start position (pack (reverse reversed)) chord :: following
-bracketed position pending_bracket (character :: rest) =
+    Nothing ⇒ bracketed next Nothing found rest
+    Just (start, reversed) ⇒
+      let spelling = pack (reverse reversed)
+      in case parse_chord spelling of
+        Left _ ⇒ bracketed next Nothing found rest
+        Right chord ⇒ bracketed next Nothing (Positioned_chord start position spelling chord :: found) rest
+bracketed position pending_bracket found (character :: rest) =
   let next = advance_position position character
-  in case character of
-    '\n' ⇒ bracketed next Nothing rest
-    '\r' ⇒ bracketed next Nothing rest
-    _ ⇒ bracketed next (map (\(start, reversed) ⇒ (start, character :: reversed)) pending_bracket) rest
+  in case pending_bracket of
+    Nothing ⇒ bracketed next Nothing found rest
+    Just (start, reversed) ⇒ bracketed next (Just (start, character :: reversed)) found rest
 
-recognise_line : SourcePosition → List Char → List PositionedChord
+recognise_line : SourcePosition → List Char → (SourcePosition, List PositionedChord)
 recognise_line start characters =
   case chord_only_line start start [] [] characters of
-    [] ⇒ if elem '[' characters then bracketed start Nothing characters else []
-    -- A complete bracketed chord contains no token separator. On a chord-only
-    -- line it is therefore already present with its original text and offsets.
-    chords ⇒ chords
+    Nothing ⇒ bracketed start Nothing [] characters
+    Just result ⇒ result
 
-line_chords : SourcePosition → SourcePosition → List Char → List Char → List PositionedChord
-line_chords position start reversed [] = recognise_line start (reverse reversed)
-line_chords position start reversed (character :: rest) =
-  let next = advance_position position character
-  in if character ≟ '\n' || character ≟ '\r'
-       then recognise_line start (reverse reversed) ++ line_chords next next [] rest
-       else line_chords next start (character :: reversed) rest
+line_chords : SourcePosition → List Char → List Char → List PositionedChord
+line_chords start reversed [] = snd (recognise_line start (reverse reversed))
+line_chords start reversed (character :: rest) =
+  if character ≟ '\n' || character ≟ '\r'
+    then let (ending, chords) = recognise_line start (reverse reversed)
+         in chords ++ line_chords (advance_position ending character) [] rest
+    else line_chords start (character :: reversed) rest
 
+public export
 recognise_characters : List Char → List PositionedChord
-recognise_characters characters =
-  let start = Source_position 0 0 0
-  in line_chords start start [] characters
+recognise_characters = line_chords (Source_position 0 0 0) []
 
 public export
 recognise_chart : Text → List PositionedChord

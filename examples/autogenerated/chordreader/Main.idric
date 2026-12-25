@@ -58,6 +58,12 @@ span_example = case recognise_chart "🧪 [A/C♯] la\n" of
     found.original ≟ "A/C♯"
   _ ⇒ False
 
+boundary_offsets : Bool
+boundary_offsets = case recognise_chart "\x7f\x80\x7ff\x800\xffff\x10000\r\n[C] word" of
+  [found] ⇒ found.beginning.scalar_offset ≟ 9 &&
+    found.beginning.utf8_offset ≟ 18 && found.beginning.utf16_offset ≟ 10
+  _ ⇒ False
+
 two_songs : ReaderState
 two_songs = update_reader (import_song "two" "Second" "Bø7\n")
   (update_reader (import_song "one" "First" "C#7b9\tFΔ7\r\nA song in Am\n") initial_reader)
@@ -294,6 +300,9 @@ tests = cleanup_tests ++ cleanup_reader_tests ++
   , ("minor major seventh", canonical "Cm(maj7)" ≟ "CmΔ7")
   , ("grouped alterations", canonical "G7(b9,#11)" ≟ "G7♭9♯11")
   , ("unclosed group", is_rejected "G7(b9")
+  , ("nested groups keep alterations", canonical "G7((b9),#11)" ≟ "G7♭9♯11")
+  , ("unmatched close", application_request "pG)" ≟ "0Unmatched chord parenthesis")
+  , ("commas outside groups are significant", is_rejected "G,")
   , ("addition", canonical "Cadd9" ≟ "Cadd9")
   , ("suspension", canonical "D7sus4" ≟ "D7sus4")
   , ("six nine", canonical "C6/9" ≟ "C6add9")
@@ -369,6 +378,7 @@ tests = cleanup_tests ++ cleanup_reader_tests ++
   , ("incomplete slash", is_rejected "A/")
   , ("incomplete alteration", is_rejected "C7b")
   , ("Unicode offsets", span_example)
+  , ("encoded width boundaries across CRLF", boundary_offsets)
   , ("ambiguous English lyric", null (recognise_chart "A song in Am\n"))
   , ("explicit lyric chord", length (recognise_chart "A [Am] song\n") ≟ 1)
   , ("chord line", length (recognise_chart "C♯7  FΔ7  Bø7\n") ≟ 3)
@@ -398,6 +408,16 @@ tests = cleanup_tests ++ cleanup_reader_tests ++
       read_fields 1 (unpack "1:C0:") ≟ Just (["C"], unpack "0:"))
   , ("single-pass field reader rejects truncated field lengths",
       isNothing (read_fields 1 (unpack "4:AB")))
+  , ("wire lengths count scalars including supplementary characters", field "a🪕é" ≟ "3:a🪕é")
+  , ("duplicate IDs are rejected even after a different spelling of a number",
+      application_request "vChordReader/Idric/1\nS1:50:0:S2:050:0:S1:50:0:" ≟
+        "0Duplicate song identifier in stored library")
+  , ("an original cannot refer to a later song",
+      application_request "vChordReader/Idric/1\nO1:50:S1:50:0:" ≟
+        "0Cleanup original refers to an unknown song")
+  , ("duplicate originals are rejected",
+      application_request "vChordReader/Idric/1\nS1:50:0:O1:50:O1:50:" ≟
+        "0Duplicate cleanup original in stored library")
   , ("truncated persistence rejected", case decode_library "ChordReader/Idric/1\nS10:ab" of
       Left _ ⇒ True; Right _ ⇒ False)
   , ("negative semitone is valid saved state", case decode_library

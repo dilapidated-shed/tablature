@@ -25,7 +25,7 @@ local function fixture(count,screen)
     session={id="1",screen=screen or "reading_song",scroll=46,shift=2,capo=0},
     key_interval={letters=1,semitones=2,source_key={source="C major"},destination_key={source="D major"}}})
 end
-local function start(bytes)
+local function start(bytes,compare)
   local s={file=bytes,reads={},writes=0,views=0,position=0,requests={},sync={}}
   local platform={
     read=function(name)
@@ -53,9 +53,17 @@ local function start(bytes)
       if s.hold then return nil end
       local command=assert(s.pending); s.pending=nil
       if s.reject==command:sub(1,1) then s.reject=nil; return "0Fixture refusal" end
+      if s.wrong_index and command:sub(1,1)=="v" then return "1"..command:sub(2).."!" end
       return checked(command)
     end,
   }
+  if compare then
+    platform.library_matches=function(expected)
+      s.comparisons=(s.comparisons or 0)+1
+      assert(not s.unreadable)
+      return expected==s.file
+    end
+  end
   if not bytes then
     platform.stage_library=function(data)
       assert(not s.staged and not s.file)
@@ -136,7 +144,14 @@ for _,bytes in ipairs({small,large}) do
   assert(s.views==3 and s.model.chart_revision==revision and s.model.body==shifted and
     s:has("up") and s.position==91 and s.writes==0 and #s.sync==0 and s.file==bytes)
   local checks=#s.requests-2
-  assert((bytes==small and checks==1 and s.requests[3]=="v"..bytes) or (bytes==large and checks>=4))
+  local index=app.decode(bytes,true)
+  for _,song in ipairs(index.songs) do
+    song.title,song.source="",""
+    if song.original_source then song.original_source="" end
+  end
+  assert(checks==1 and s.requests[3]=="v"..app.encode(index),"Wrong saved index")
+  assert(s.reader.snapshot()==bytes and checked("v"..bytes)=="1"..bytes,
+    "Projected and full validation must agree")
   print(("PASS\t%d bytes, %d background validation requests, chart ready before validation, no synchronous requests or writes"):format(#bytes,checks))
   if bytes==small then
     s:tap("chord-changes"); s:tap("chord:Bm")
@@ -156,6 +171,59 @@ assert(changed.session.id=="56" and changed.session.scroll==73 and changed.sessi
   changed.songs[1].source==source and changed.songs[1].original_source=="Original\r\n" and
   table.concat(changed.setlists[1].ids,",")=="2,1,2")
 local list=fixture(2,"song_library")
+-- Inactive text is still framed and validated. Make the corrupt byte
+-- occur in a field omitted from the managed request.
+for _,bad in ipairs({
+  (list:gsub("Verse 2","Verse \255",1)),
+  (list:gsub("Original","Origina\255",1)),
+  (list:gsub("Song 2","Song \255",1)),
+  (list:gsub("O1:1","O1:9",1)),
+  (list:gsub("O1:1","O1:10:O1:1",1)),
+  (list:gsub("S1:2","S1:1",1)),
+  (list:gsub("S1:2","S99999:2",1)),
+}) do
+  assert(bad~=list)
+  local invalid=start(bad)
+  invalid.reader.stop()
+  assert(not invalid.pending and invalid.writes==0 and #invalid.model.actions==0 and invalid.file==bad)
+end
+-- Canonicalization of legacy frame lengths must never be hidden by
+-- reusing the bytes of the projected index.
+local legacy=(list:gsub("6:Song 2","06:Song 2",1))
+assert(legacy~=list)
+local existing=start(legacy)
+existing:drain()
+assert(existing.reader.snapshot()==list and existing.file==legacy and existing.writes==0)
+-- The open that changes the session can detach the record block. Open
+-- a different, previously unmaterialised song and check both its ranges.
+local blocks=app.decode(list,true)
+blocks.songs[2].source="🪕\r\nAm G\n"
+blocks.songs[2].original_source="🪕\r\nOld\n"
+blocks.songs[3]={id="3",title="Empty",source="",original_source=""}
+local packed=app.encode(blocks)
+local retained=start(packed,true)
+retained:drain()
+assert(retained.reads["library.txt"]==1 and retained.comparisons==1 and retained.writes==0)
+retained:tap("settings"); retained:tap("library")
+retained:tap("open:2"); retained:drain()
+assert(retained.model.body==blocks.songs[2].source)
+retained:tap("library"); retained:tap("open:3"); retained:drain()
+assert(retained.model.body=="")
+local recovered=app.decode(retained.file,true)
+for i,song in ipairs(blocks.songs) do
+  assert(recovered.songs[i].source==song.source and
+    recovered.songs[i].original_source==song.original_source)
+end
+for _,fault in ipairs({"changed","read error","changed reply"}) do
+  local stale=start(packed,true)
+  if fault=="changed" then stale.file=packed:gsub("Old","NEW")
+  elseif fault=="read error" then stale.unreadable=true
+  else stale.wrong_index=true end
+  stale:drain()
+  stale.reader.stop()
+  assert(stale.writes==0 and #stale.model.actions==0,"Admitted "..fault)
+end
+print("PASS\tUTF-8, malformed records, long and empty ranges, changed file and modified index reply")
 s=start(list)
 s.position=37
 s:drain()

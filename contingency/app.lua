@@ -16,14 +16,22 @@ end
 -- Keep references to the immutable songs. Only their small field headers
 -- need allocating again when a collection changes. The two outside slots
 -- belong to settings and session, so a save has just one full concatenation.
-local function record_parts(state)
+local function record_parts(state,index_only)
   local pieces={""}
   for _, song in ipairs(state.songs) do
-    pieces[#pieces+1]="S"..field(song.id)..field(song.title)..assert(utf8.len(song.source))..":"
-    pieces[#pieces+1]=song.source
+    if index_only then
+      pieces[#pieces+1]="S"..field(song.id).."0:0:"
+    else
+      pieces[#pieces+1]="S"..field(song.id)..field(song.title)..assert(utf8.len(song.source))..":"
+      pieces[#pieces+1]=song.source
+    end
   end
   for _, song in ipairs(state.songs) do
-    if song.original_source ~= nil then
+    if index_only then
+      if song.backup_first or rawget(song,"original_source") ~= nil then
+        pieces[#pieces+1]="O"..field(song.id).."0:"
+      end
+    elseif song.original_source ~= nil then
       pieces[#pieces+1]="O"..field(song.id)..assert(utf8.len(song.original_source))..":"
       pieces[#pieces+1]=song.original_source
     end
@@ -61,19 +69,54 @@ local function encode(state,block,join)
   parts[1],parts[#parts]=prefix,suffix
   return (join and join(parts)) or table.concat(parts)
 end
-local function decode(raw,defer_keys)
+-- On restore keep ranges in the immutable snapshot. A title or menu does
+-- not need a second copy of every chart. The first actual consumer detaches
+-- that song, so later saves can release the original backing string.
+local function chart_ranges(raw)
+  local offset=0
+  local ranges={}
+  -- On first navigation keep one shared record block for later
+  -- session-only saves. Unopened songs still point into this block.
+  function ranges.detach()
+    offset=ranges.first-1
+    raw=raw:sub(ranges.first,ranges.last)
+    ranges.detach=nil
+    return {"",raw,""}
+  end
+  function ranges.__index(song,key)
+    if key~="source" and (key~="original_source" or not song.backup_first) then return nil end
+    setmetatable(song,nil)
+    song.source=raw:sub(song.chart_first-offset,song.chart_last-offset)
+    song.chart_first,song.chart_last=nil,nil
+    if song.backup_first then
+      song.original_source=raw:sub(song.backup_first-offset,song.backup_last-offset)
+      song.backup_first,song.backup_last=nil,nil
+    end
+    return song[key]
+  end
+  return ranges
+end
+local function decode(raw,defer_keys,lazy)
   assert(raw:sub(1,#header) == header,"Unrecognised library header")
   local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local position=#header+1
-  local function read_field()
+  local ranges=lazy and chart_ranges(raw)
+  local compact,from,canonical=lazy and {},1,true
+  local function read_field(opaque,range)
     local ending=assert(raw:find(":",position,true),"Missing field length")
     local count=assert(tonumber(raw:sub(position,ending-1):match("^%d+$")),"Invalid field length")
     local first=ending+1
     local after=assert(utf8.offset(raw,count+1,first),"Truncated field")
-    local result=raw:sub(first,after-1)
-    assert(utf8.len(result) == count,"Truncated UTF-8 field")
+    assert(utf8.len(raw,first,after-1) == count,"Truncated UTF-8 field")
+    if compact and opaque then
+      canonical=canonical and tostring(count)==raw:sub(position,ending-1)
+      compact[#compact+1]=raw:sub(from,position-1)
+      compact[#compact+1]="0:"
+      from=after
+    end
     position=after
-    return result
+    if range then return first,after-1 end
+    return raw:sub(first,after-1)
   end
   local identifiers={}
   while position <= #raw do
@@ -84,15 +127,21 @@ local function decode(raw,defer_keys)
       local enabled=read_field()
       assert(enabled == "0" or enabled == "1","Invalid automatic cleanup preference")
       state.auto_cleanup=enabled == "1"
+      if ranges then ranges.first=position end
     elseif kind == "S" then
       local id=read_field(); assert(not identifiers[id],"Duplicate song identifier")
-      local song={id=id,title=read_field(),source=read_field()}
+      local song={id=id,title=read_field(true)}
+      if ranges then
+        song.chart_first,song.chart_last=read_field(true,true)
+        setmetatable(song,ranges)
+      else song.source=read_field() end
       state.songs[#state.songs+1]=song; identifiers[id]=song
     elseif kind == "O" then
       local id=read_field()
       local song=assert(identifiers[id],"Original chart refers to an unknown song")
-      assert(song.original_source == nil,"Duplicate original chart")
-      song.original_source=read_field()
+      assert(not song.backup_first and song.original_source == nil,"Duplicate original chart")
+      if ranges then song.backup_first,song.backup_last=read_field(true,true)
+      else song.original_source=read_field() end
     elseif kind == "L" then
       local list={name=read_field(),ids={}}
       local count=assert(tonumber(read_field()))
@@ -100,6 +149,7 @@ local function decode(raw,defer_keys)
       for _=1,count do list.ids[#list.ids+1]=read_field() end
       state.setlists[#state.setlists+1]=list
     elseif kind == "R" then
+      if ranges then ranges.last=position-2 end
       state.session={id=read_field(),screen=read_field(),shift=assert(tonumber(read_field())),
         capo=assert(tonumber(read_field())),scroll=assert(tonumber(read_field()))}
       assert(state.session.id == "" or identifiers[state.session.id],"Stored reader refers to an unknown song")
@@ -126,6 +176,10 @@ local function decode(raw,defer_keys)
   end
   assert(state.size >= 8 and state.size <= 96 and state.speed >= 0,"Invalid reader settings")
   assert(state.instrument == "Guitar" or state.instrument == "Ukulele","Invalid instrument")
+  if compact and canonical then
+    compact[#compact+1]=raw:sub(from)
+    return state,table.concat(compact),ranges
+  end
   return state
 end
 local function html_entities(text)
@@ -215,20 +269,28 @@ local function new(platform)
   local function empty_first_run()
     return creating() and #state.songs == 0 and #state.setlists == 0
   end
+  local function saved_records()
+    if not admitted.block then
+      admitted.block=admitted.ranges and admitted.ranges.detach() or record_parts(state)
+      admitted.ranges=nil
+    end
+    return admitted.block
+  end
   local function snapshot()
     if not known_records() then return encode(state) end
     local metadata=encode(state,"")
     if admitted.metadata ~= metadata then
-      admitted.block=admitted.block or record_parts(state)
-      local bytes=encode(state,admitted.block,platform.join_parts)
+      local bytes=encode(state,saved_records(),platform.join_parts)
       admitted.bytes=bytes == raw and raw or bytes
       admitted.metadata=metadata
     end
     return admitted.bytes
   end
   local locked,notice=false,""
+  local saved_index,saved_ranges
   if raw then
-    local passed,loaded=pcall(decode,raw,work and true)
+    local passed,loaded,index,ranges=pcall(decode,raw,work and true,work and true)
+    saved_index,saved_ranges=index,ranges
     if passed then state=loaded else locked=true; notice="Stored library could not be read. Its bytes have been preserved: "..tostring(loaded) end
   end
   local session=state.session or {}
@@ -418,8 +480,7 @@ local function new(platform)
     elseif input ~= state then
       assert(records(changed) == records(input),"Reader transition changed projected records")
       changed.songs,changed.setlists=state.songs,state.setlists
-      admitted.block=admitted.block or record_parts(state)
-      encoded=encode(changed,admitted.block,platform.join_parts)
+      encoded=encode(changed,saved_records(),platform.join_parts)
     end
     if submit then return {state=changed,bytes=encoded,parts=parts} end
     return apply_transition(changed,encoded,parts)
@@ -1540,7 +1601,6 @@ local function new(platform)
   -- Use the same worker for the visible chart and for admission. A second
   -- work.start would discard the first continuation. Short libraries used
   -- to do the entire v round trip inside Android's initial onResume.
-  local group_bytes=16384
   if work and not locked and raw then
     local restored=mode == "reader" and selected_song() or nil
     opening={song=restored,position=scroll,saved_position=scroll}
@@ -1558,63 +1618,22 @@ local function new(platform)
           end
         end
       end
-      local function check(input)
-        local bytes=encode(input)
-        assert(submit("v"..bytes) == "1"..bytes,"Stored songs could not be verified")
-      end
-      local saved=state.session or {id="",screen="song_library"}
-      if #raw <= group_bytes then
-        check({songs=state.songs,setlists=state.setlists,session=saved,
-          size=state.size,speed=state.speed,instrument=state.instrument,
-          auto_cleanup=state.auto_cleanup,key_interval=state.key_interval,display_key=state.display_key})
-        return
-      end
-      -- Bound the managed character lists for large collections. Check
-      -- every chart and cleanup backup, then the complete cross-song index.
-      local input={songs={},setlists={},size=state.size,speed=state.speed,instrument=state.instrument,
-        auto_cleanup=state.auto_cleanup,session={id="",screen="song_library"}}
-      local used=0
-      for _,song in ipairs(state.songs) do
-        local size=#song.source+#(song.original_source or "")+#song.title+#song.id
-        if #input.songs > 0 and used+size > group_bytes then
-          check(input)
-          input.songs,used={},0
-        end
-        if size>group_bytes then
-          -- A single long chart (or its first cleanup backup) must not
-          -- silently remove the limit for the managed character lists.
-          -- Validation treats those two fields as opaque UTF-8 text.
-          local function check_field(text,original)
-            for part in require("imports").fragments(text,group_bytes,false) do
-              input.songs={{id=song.id,title=song.title,source=original and "" or part,
-                original_source=original and part or nil}}
-              check(input)
-            end
-          end
-          check_field(song.source,false)
-          if song.original_source then check_field(song.original_source,true) end
-          if #song.source==0 and #(song.original_source or "")==0 then
-            input.songs={song}
-            check(input)
-          end
-          input.songs={}
-        else
-          input.songs[#input.songs+1]=song
-          used=used+size
-        end
-      end
-      if #input.songs > 0 then check(input) end
-      input.songs={}
-      for i,song in ipairs(state.songs) do
-        input.songs[i]={id=song.id,title="",source="",original_source=song.original_source and ""}
-      end
-      input.session=saved
-      input.setlists,input.key_interval,input.display_key=state.setlists,state.key_interval,state.display_key
-      check(input)
-    end,function(ok)
+      -- The v operation decodes and serializes the library. It never
+      -- interprets titles, chart text or backups. Their framing and UTF-8
+      -- have been checked against the immutable input above. Keep all
+      -- relationships, settings, setlists and musical state in Idriç.
+      local input={session=state.session or {id="",screen="song_library"},
+        size=state.size,speed=state.speed,instrument=state.instrument,
+        auto_cleanup=state.auto_cleanup,key_interval=state.key_interval,display_key=state.display_key}
+      local index=encode(input,record_parts(state,true))
+      assert(submit("v"..index) == "1"..index,"Stored songs could not be verified")
+      -- Only reuse canonical inputs. A legacy record order, defaulted
+      -- session or noncanonical length takes the ordinary encoding path.
+      return state.session~=nil and index==saved_index
+    end,function(ok,canonical)
       local queued=opening
-      local readable,latest=pcall(platform.read,"library.txt")
-      if not ok or not readable or latest ~= raw then
+      saved_index=nil
+      if not ok or not current_file(raw) then
         locked=true
         opening=nil
         notice=ok and "The songbook changed or could not be read. Reopen the app. Your files were left untouched."
@@ -1622,8 +1641,10 @@ local function new(platform)
         present()
         return
       end
-      admit()
-      raw_checked=snapshot() == raw
+      admit(canonical and raw or nil)
+      if canonical then admitted.ranges=saved_ranges end
+      saved_ranges=nil
+      raw_checked=canonical or snapshot() == raw
       opening=nil
       scroll=queued.saved_position
       if queued.chosen then

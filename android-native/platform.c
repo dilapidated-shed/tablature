@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <sys/stat.h>
 #include <sys/timerfd.h>
 #include <time.h>
@@ -59,7 +60,7 @@ struct Platform {
     size_t pending_export_size;
     jobject picker_resolver, picker_uris;
     void *reader;
-    int timer, mailbox[2];
+    int timer, completion, mailbox[2];
     ALooper *looper;
     atomic_int references;
     pthread_mutex_t lifetime;
@@ -826,6 +827,18 @@ char *platform_application_request(Platform *platform, const char *source) {
     return result;
 }
 
+/* Wake the activity looper as soon as a job completes. A detached worker
+ * can outlive its activity, so it owns a duplicate, never a borrowed fd.
+ * The periodic timer still covers descriptor exhaustion and write errors. */
+static int worker_signal(Platform *platform) {
+    return platform->completion < 0 ? -1 : fcntl(platform->completion, F_DUPFD_CLOEXEC, 0);
+}
+static void notify_completion(int descriptor) {
+    if (descriptor < 0) return;
+    uint64_t one = 1;
+    while (write(descriptor, &one, sizeof one) < 0 && errno == EINTR) {}
+}
+
 /* A slow check may outlive the activity. The detached worker owns a copy of
  * the request and never dereferences the activity, Platform or Lua state. */
 struct CheckedRequest {
@@ -833,10 +846,12 @@ struct CheckedRequest {
     _Atomic(jclass) core;
     jmethodID method;
     char *source, *reply;
+    int completion;
     atomic_int references, done;
 };
 static void release_check(CheckedRequest *check) {
     if (atomic_fetch_sub(&check->references, 1) == 1) {
+        if (check->completion >= 0) close(check->completion);
         free(check->source);
         free(check->reply);
         free(check);
@@ -854,6 +869,7 @@ static void *check_worker(void *data) {
         (*check->vm)->DetachCurrentThread(check->vm);
     }
     atomic_store(&check->done, 1);
+    notify_completion(check->completion);
     release_check(check);
     return NULL;
 }
@@ -885,6 +901,7 @@ CheckedRequest *platform_request_async(Platform *platform, const char *source) {
     atomic_init(&check->core, core);
     atomic_init(&check->done, 0);
     atomic_init(&check->references, 2);
+    check->completion = worker_signal(platform);
     pthread_t worker;
     if (pthread_create(&worker, NULL, check_worker, check)) {
         release_check(check);
@@ -969,11 +986,12 @@ typedef struct LibraryStage {
     size_t size;
     uint64_t began;
     struct stat previous, prepared;
-    int existed, created;
+    int existed, created, completion;
     atomic_int references, cancelled, status;
 } LibraryStage;
 static void release_stage(LibraryStage *stage) {
     if (atomic_fetch_sub(&stage->references, 1) != 1) return;
+    if (stage->completion >= 0) close(stage->completion);
     if (stage->created) unlink(stage->temporary);
     free(stage->path); free(stage->temporary); free(stage->bytes); free(stage);
 }
@@ -991,6 +1009,7 @@ static void *stage_worker(void *data) {
     }
     free(stage->bytes); stage->bytes = NULL;
     atomic_store(&stage->status, ready);
+    notify_completion(stage->completion);
     release_stage(stage);
     return NULL;
 }
@@ -999,6 +1018,7 @@ int platform_stage_library(Platform *platform, const char *bytes, size_t size) {
         !bytes || !size || memchr(bytes, 0, size)) return 0;
     LibraryStage *stage = calloc(1, sizeof *stage);
     if (!stage) return 0;
+    stage->completion = worker_signal(platform);
     stage->began = monotonic_millis();
     atomic_init(&stage->references, 1);
     atomic_init(&stage->cancelled, 0);
@@ -1311,6 +1331,14 @@ int platform_fetch(Platform *platform, const char *url, const char *ticket) {
     return 1;
 }
 
+static int worker_finished(int descriptor, int events, void *data) {
+    (void)events;
+    Platform *platform = data;
+    uint64_t completed;
+    if (read(descriptor, &completed, sizeof completed) == sizeof completed && platform->reader)
+        reader_tick(platform->reader, 0); /* no extra elapsed time for scrolling */
+    return 1;
+}
 static int timer_tick(int descriptor, int events, void *data) {
     (void)events;
     Platform *platform = data;
@@ -1339,6 +1367,10 @@ static void destroy_activity(ANativeActivity *activity) {
     Platform *platform = activity->instance;
     if (platform->reader) { reader_stop(platform->reader); platform->reader = NULL; }
     platform_finish_library(platform, 0);
+    if (platform->completion >= 0) {
+        ALooper_removeFd(platform->looper, platform->completion);
+        close(platform->completion);
+    }
     if (platform->timer >= 0) {
         if (platform->looper) ALooper_removeFd(platform->looper, platform->timer);
         close(platform->timer);
@@ -1654,6 +1686,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void *saved, size_t sav
     Platform *platform = calloc(1, sizeof *platform);
     if (!platform) return;
     platform->activity = activity; platform->timer = -1;
+    platform->completion = -1;
     platform->mailbox[0] = -1; platform->mailbox[1] = -1;
     atomic_init(&platform->references, 1);
     atomic_init(&platform->alive, 1);
@@ -1712,6 +1745,15 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void *saved, size_t sav
                 ALOOPER_EVENT_INPUT, timer_tick, platform) < 0) {
             close(platform->timer);
             platform->timer = -1;
+        }
+    }
+    if (platform->timer >= 0) {
+        platform->completion = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+        if (platform->completion >= 0 &&
+            ALooper_addFd(platform->looper, platform->completion, ALOOPER_POLL_CALLBACK,
+                ALOOPER_EVENT_INPUT, worker_finished, platform) < 0) {
+            close(platform->completion);
+            platform->completion = -1;
         }
     }
     platform->reader = reader_start(platform);

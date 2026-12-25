@@ -3,6 +3,7 @@ module Reader
 import Data.Text
 import Data.Maybe
 import Data.Nat
+import Data.SortedMap
 import Music
 import Key
 import Chart
@@ -315,15 +316,24 @@ reader_view state = case selected_document state of
 ||| cannot collide with the framing. Legacy source files remain plain text.
 public export
 field : Text → Text
-field text = show (length (unpack text)) ++ ":" ++ text
+field text = show (length text) ++ ":" ++ text
 
 encode_song : Song → Text
 encode_song song = "S" ++ field song.identifier ++ field song.document.title ++ field song.document.source
 
-encode_original : ReaderState → Song → Text
-encode_original state song = case original_chart song.identifier state of
+encode_original : SortedMap Text Text → Song → Text
+encode_original originals song = case Data.SortedMap.lookup song.identifier originals of
   Nothing ⇒ ""
   Just source ⇒ "O" ++ field song.identifier ++ field source
+
+encode_originals : List OriginalChart → List Song → Text
+encode_originals [] _ = ""
+encode_originals originals songs =
+  -- Preserve song order. Inserting in reverse keeps the first backup,
+  -- matching original_chart even for a manually constructed state.
+  let by_song = Data.SortedMap.fromList
+        (map (\backup ⇒ (backup.song_identifier, backup.source_before_cleanup)) (reverse originals))
+  in concat (map (encode_original by_song) songs)
 
 encode_setlist : Setlist → Text
 encode_setlist list = "L" ++ field list.name ++ field (show (length list.song_identifiers)) ++
@@ -352,7 +362,7 @@ encode_library state = "ChordReader/Idric/1\n" ++
   "P" ++ field (show state.settings.text_size) ++ field (show state.settings.scroll_speed) ++
   field state.settings.instrument ++
   "A" ++ field (if state.auto_cleanup then "1" else "0") ++
-  concat (map encode_song state.songs) ++ concat (map (encode_original state) state.songs) ++
+  concat (map encode_song state.songs) ++ encode_originals state.cleanup_originals state.songs ++
   concat (map encode_setlist state.setlists) ++
   "R" ++ field (fromMaybe "" state.selected_song) ++ field (screen_name state.screen) ++
   field (show state.transpose_semitones) ++ field (show state.capo_fret) ++ field (show state.scroll_position) ++
@@ -376,18 +386,18 @@ read_number (character :: rest) value =
 
 -- Consume the declared field once. Checking length rest first would scan
 -- the entire remaining library for every short header or metadata field.
-split_field_chars : Number → List Char → Maybe (List Char, List Char)
-split_field_chars Z remaining = Just ([], remaining)
-split_field_chars (S count) [] = Nothing
-split_field_chars (S count) (character :: remaining) = do
-  (prefix, suffix) ← split_field_chars count remaining
-  Just (character :: prefix, suffix)
+-- Keep the call in tail position. A bind after the recursive call used
+-- to retain a separate managed continuation for every scalar in a field.
+split_field_chars : Number → List Char → List Char → Maybe (Text, List Char)
+split_field_chars Z remaining reversed = Just (pack (reverse reversed), remaining)
+split_field_chars (S count) [] reversed = Nothing
+split_field_chars (S count) (character :: remaining) reversed =
+  split_field_chars count remaining (character :: reversed)
 
 read_field : List Char → Maybe (Text, List Char)
 read_field characters = do
   (count, rest) ← read_number characters 0
-  (content, remaining) ← split_field_chars count rest
-  Just (pack content, remaining)
+  split_field_chars count rest []
 
 public export
 read_fields : Number → List Char → Maybe (List Text, List Char)
@@ -405,54 +415,54 @@ invalid_saved_reader_state _ _ Nothing _ = "Invalid saved capo: expected a nonne
 invalid_saved_reader_state _ _ _ Nothing = "Invalid saved scroll position: expected a nonnegative whole number"
 invalid_saved_reader_state _ _ _ _ = "Invalid stored reader state"
 
-read_library_records : Number → List Char → ReaderState → Either Text ReaderState
-read_library_records Z [] state = Right ({ changed := False } state)
-read_library_records Z _ state = Left "Library record count exceeds its source length"
-read_library_records (S fuel) [] state = Right ({ changed := False } state)
-read_library_records (S fuel) ('S' :: rest) state = case read_fields 3 rest of
+-- Prepend and reverse once. Each ID already seen maps to whether it also
+-- has a backup. A reference to a future song still fails at its own row.
+read_library_records : Number → SortedMap Text Bool → List Char → ReaderState → Either Text ReaderState
+read_library_records _ _ [] state = Right ({ songs $= reverse, cleanup_originals $= reverse,
+  setlists $= reverse, changed := False } state)
+read_library_records Z _ _ state = Left "Library record count exceeds its source length"
+read_library_records (S fuel) known ('S' :: rest) state = case read_fields 3 rest of
   Just ([identifier, title, source], remaining) ⇒
-    if any (\song ⇒ song.identifier ≟ identifier) state.songs
+    if isJust (Data.SortedMap.lookup identifier known)
       then Left "Duplicate song identifier in stored library"
-      else read_library_records fuel remaining
-        ({ songs $= (++ [Saved_song identifier (Song_document title source)]) } state)
+      else read_library_records fuel (Data.SortedMap.insert identifier False known) remaining
+        ({ songs $= (Saved_song identifier (Song_document title source) ::) } state)
   _ ⇒ Left "Truncated song record"
-read_library_records (S fuel) ('O' :: rest) state = case read_fields 2 rest of
-  Just ([identifier, source], remaining) ⇒
-    if not (any (\song ⇒ song.identifier ≟ identifier) state.songs)
-      then Left "Cleanup original refers to an unknown song"
-    else case original_chart identifier state of
-      Just _ ⇒ Left "Duplicate cleanup original in stored library"
-      Nothing ⇒ read_library_records fuel remaining
-        ({ cleanup_originals $= (++ [Original_chart identifier source]) } state)
+read_library_records (S fuel) known ('O' :: rest) state = case read_fields 2 rest of
+  Just ([identifier, source], remaining) ⇒ case Data.SortedMap.lookup identifier known of
+    Nothing ⇒ Left "Cleanup original refers to an unknown song"
+    Just True ⇒ Left "Duplicate cleanup original in stored library"
+    Just False ⇒ read_library_records fuel (Data.SortedMap.insert identifier True known) remaining
+      ({ cleanup_originals $= (Original_chart identifier source ::) } state)
   _ ⇒ Left "Truncated cleanup original"
-read_library_records (S fuel) ('A' :: rest) state = case read_fields 1 rest of
+read_library_records (S fuel) known ('A' :: rest) state = case read_fields 1 rest of
   Just ([enabled], remaining) ⇒ case enabled of
-    "1" ⇒ read_library_records fuel remaining ({ auto_cleanup := True } state)
-    "0" ⇒ read_library_records fuel remaining ({ auto_cleanup := False } state)
+    "1" ⇒ read_library_records fuel known remaining ({ auto_cleanup := True } state)
+    "0" ⇒ read_library_records fuel known remaining ({ auto_cleanup := False } state)
     _ ⇒ Left "Invalid automatic cleanup setting"
   _ ⇒ Left "Truncated automatic cleanup setting"
-read_library_records (S fuel) ('L' :: rest) state = case read_fields 2 rest of
+read_library_records (S fuel) known ('L' :: rest) state = case read_fields 2 rest of
   Just ([name, count_text], after_name) ⇒ case parsePositive {a=Number} count_text of
     Nothing ⇒ Left "Invalid setlist length"
     Just count ⇒ case read_fields count after_name of
       Nothing ⇒ Left "Truncated setlist record"
-      Just (identifiers, remaining) ⇒ read_library_records fuel remaining
-        ({ setlists $= (++ [Setlist_value name identifiers]) } state)
+      Just (identifiers, remaining) ⇒ read_library_records fuel known remaining
+        ({ setlists $= (Setlist_value name identifiers ::) } state)
   _ ⇒ Left "Truncated setlist header"
-read_library_records (S fuel) ('P' :: rest) state = case read_fields 3 rest of
+read_library_records (S fuel) known ('P' :: rest) state = case read_fields 3 rest of
   Just ([size_text, speed_text, instrument], remaining) ⇒
     case (parsePositive {a=Number} size_text, parsePositive {a=Number} speed_text) of
-      (Just size, Just speed) ⇒ read_library_records fuel remaining
+      (Just size, Just speed) ⇒ read_library_records fuel known remaining
         ({ settings := Reader_settings size speed instrument } state)
       _ ⇒ Left "Invalid reader settings"
   _ ⇒ Left "Truncated settings record"
-read_library_records (S fuel) ('R' :: rest) state = case read_fields 5 rest of
+read_library_records (S fuel) known ('R' :: rest) state = case read_fields 5 rest of
   Just ([identifier, screen_text, shift_text, capo_text, position_text], remaining) ⇒
     case (read_screen screen_text, parseInteger {a=Integer} shift_text,
           parsePositive {a=Number} capo_text, parsePositive {a=Number} position_text) of
       (Just screen, Just shift, Just capo, Just position) ⇒
-        if identifier ≟ "" || any (\song ⇒ song.identifier ≟ identifier) state.songs
-          then read_library_records fuel remaining
+        if identifier ≟ "" || isJust (Data.SortedMap.lookup identifier known)
+          then read_library_records fuel known remaining
             ({ selected_song := if identifier ≟ "" then Nothing else Just identifier,
                screen := screen, transpose_semitones := shift,
                capo_fret := capo, scroll_position := position } state)
@@ -462,14 +472,14 @@ read_library_records (S fuel) ('R' :: rest) state = case read_fields 5 rest of
         (parsePositive {a=Number} capo_text)
         (parsePositive {a=Number} position_text))
   _ ⇒ Left "Truncated reader state"
-read_library_records (S fuel) ('K' :: rest) state = case read_fields 2 rest of
+read_library_records (S fuel) known ('K' :: rest) state = case read_fields 2 rest of
   Just ([letters, semitones], remaining) ⇒
     case (parseInteger {a=Integer} letters, parseInteger {a=Integer} semitones) of
-      (Just letter_steps, Just semitone_steps) ⇒ read_library_records fuel remaining
+      (Just letter_steps, Just semitone_steps) ⇒ read_library_records fuel known remaining
         ({ key_interval := Just (Written_interval letter_steps semitone_steps) } state)
       _ ⇒ Left "Invalid written key interval"
   _ ⇒ Left "Truncated key interval"
-read_library_records (S fuel) ('T' :: rest) state = case read_fields 2 rest of
+read_library_records (S fuel) known ('T' :: rest) state = case read_fields 2 rest of
   Just ([source, destination], remaining) ⇒ do
     source_key ← parse_key source
     destination_key ← parse_key destination
@@ -477,24 +487,24 @@ read_library_records (S fuel) ('T' :: rest) state = case read_fields 2 rest of
     case state.key_interval of
       Just existing ⇒ if existing.letter_steps ≟ interval.letter_steps &&
                           existing.semitone_steps ≟ interval.semitone_steps
-        then read_library_records fuel remaining
+        then read_library_records fuel known remaining
           ({ declared_key_change := Just (Key_change source_key destination_key) } state)
         else Left "Stored keys disagree with the written interval"
       Nothing ⇒ Left "Stored keys require a written interval"
   _ ⇒ Left "Truncated declared keys"
-read_library_records (S fuel) ('H' :: rest) state = case read_fields 1 rest of
+read_library_records (S fuel) known ('H' :: rest) state = case read_fields 1 rest of
   Just ([written_key], remaining) ⇒ do
     key ← parse_key written_key
-    read_library_records fuel remaining ({ display_key := Just key } state)
+    read_library_records fuel known remaining ({ display_key := Just key } state)
   _ ⇒ Left "Truncated display key"
-read_library_records (S fuel) _ state = Left "Unknown library record type"
+read_library_records (S fuel) known _ state = Left "Unknown library record type"
 
 public export
 decode_library_characters : List Char → Either Text ReaderState
 decode_library_characters characters =
   let header = unpack "ChordReader/Idric/1\n"
   in if take (length header) characters ≟ header
-       then read_library_records (S (length characters))
+       then read_library_records (S (length characters)) Data.SortedMap.empty
          (drop (length header) characters) initial_reader
        else Left "Unrecognised library format; import legacy .txt/.pl files separately"
 
