@@ -20,11 +20,12 @@ number : Text → Either Text Number
 number source = maybe (Left "Expected a nonnegative whole number") Right (parsePositive source)
 
 position_row : PositionedChord → Text
-position_row located =
-  show located.beginning.scalar_offset ++ "\t" ++ show located.ending.scalar_offset ++ "\t" ++
-  show located.beginning.utf8_offset ++ "\t" ++ show located.ending.utf8_offset ++ "\t" ++
-  show located.beginning.utf16_offset ++ "\t" ++ show located.ending.utf16_offset ++ "\t" ++
-  print_chord located.chord ++ "\t" ++ fingering_lookup_key located.chord ++ "\n"
+position_row (Positioned_chord (Source_position first byte_start unit_start)
+                               (Source_position last byte_end unit_end) _ chord) =
+  show first ++ "\t" ++ show last ++ "\t" ++
+  show byte_start ++ "\t" ++ show byte_end ++ "\t" ++
+  show unit_start ++ "\t" ++ show unit_end ++ "\t" ++
+  print_chord chord ++ "\t" ++ fingering_lookup_key chord ++ "\n"
 
 unused_identifier : Number → Number → List Song → Text
 unused_identifier Z candidate songs = show candidate
@@ -82,7 +83,7 @@ transition _ _ _ _ _ = Left "Unknown reader transition"
 request : List Char → Either Text Text
 request ('p' :: source) = map print_chord (parse_chord (pack source))
 request ('f' :: source) = map fingering_lookup_key (parse_chord (pack source))
-request ('c' :: source) = Right (concat (map position_row (recognise_chart (pack source))))
+request ('c' :: source) = Right (concat (map position_row (recognise_characters source)))
 request ('i' :: source) = do
   semitones ← integer (pack source)
   Right (show (chromatic_interval semitones).letter_steps)

@@ -1,5 +1,7 @@
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- Invoke once per revision with ROOT CHECKED_REQUEST LABEL [ROUNDS] [SONGS].
+-- Invoke once per revision with ROOT CHECKED_REQUEST LABEL ROUNDS SONGS
+-- IMPORT_BYTES [REPLAY_DIRECTORY]. Replay records the first synthetic
+-- restore and open, including the exact output of the checked host.
 -- The host runs checked Idriç. Polling, the picker, persistence and Views are
 -- simulated. No Android memory, first-frame or wall-clock inference is valid.
 local root,executable,label=assert(arg[1]),assert(arg[2]),assert(arg[3])
@@ -35,7 +37,7 @@ local function expected(count,added)
   for i=29,count,29 do
     parts[#parts+1]="O"..field(tostring(i))..field("Original "..i.."\r\n")
   end
-  parts[#parts+1]="L4:Show1:31:21:11:2"
+  if count>1 then parts[#parts+1]="L4:Show1:31:21:11:2" end
   if added==4 then
     local id=field(tostring(count+3))
     parts[#parts+1]="L6:Encore1:3"..id.."1:1"..id
@@ -52,6 +54,13 @@ local function trial(count,round)
   local file=put(assert(io.tmpfile()),expected(count,0))
   local bytes=assert(file:seek("end"))
   local reader,model,pending,staged,stats
+  local function record(suffix,text)
+    if arg[7] and round==1 and (stats.action=="restore" or stats.action=="open") then
+      local name=("%s/%s-%03d.%s"):format(arg[7],stats.action,stats.requests,suffix)
+      local handle=assert(io.open(name,"wb"))
+      assert(handle:write(text)); assert(handle:close())
+    end
+  end
   local position=0
   local function sample()
     stats.high=math.max(stats.high,heap())
@@ -66,6 +75,7 @@ local function trial(count,round)
     stats.requests=stats.requests+1
     local began=os.clock()
     assert(put(assert(io.open(request_path,"w+b")),request):close())
+    record("in",request)
     stats.excluded=stats.excluded+os.clock()-began
     pending=true
     return true
@@ -77,6 +87,7 @@ local function trial(count,round)
     local process=assert(io.popen(command,"r"))
     local response=assert(process:read("a"))
     assert(process:close())
+    record("out",response)
     stats.excluded=stats.excluded+os.clock()-began
     assert(response:sub(1,1)=="1","Refused synthetic checked request")
     sample()
@@ -178,6 +189,7 @@ local function trial(count,round)
   durable(0)
   measure("open",function() tap("open:1") end)
   chart(1)
+  if arg[7] then assert(file:close()); return end
   measure("songs",function() tap("library") end)
   measure("new",function() tap("new") end)
   assert(model.editable and model.body=="")
