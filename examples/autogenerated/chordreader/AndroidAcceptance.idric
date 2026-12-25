@@ -483,6 +483,19 @@ successful marker line = isInfixOf marker line && elem "success=1" (words line)
 healthy_log : Text → Bool
 healthy_log log = not (any (\marker ⇒ isInfixOf marker log) ["success=0", "LUA_FAIL", "PLATFORM_FAIL"])
 
+executed : Text → Text → Bool
+executed code log =
+  any (isSuffixOf ("IDRIC_APPLICATION_EXECUTED command=" ++ code) . trim) (lines log)
+
+||| The activity logs each command marker only once. Require the actual
+||| parse and fingering requests again inside the diagram tap window.
+diagram_lookup_since : Text → Text → Bool
+diagram_lookup_since before current =
+  let fresh = pack (drop (length (unpack before)) (unpack current))
+  in isPrefixOf before current && healthy_log fresh &&
+     executed "p" current && executed "f" current &&
+     in_order [successful "IDRIC_REQUEST code=p ", successful "IDRIC_REQUEST code=f "] (lines fresh)
+
 ||| Every chart in this timing trial contains chords. The raw source shown
 ||| while recognition runs and the error display both lack checked spans.
 has_spans : Text → Bool
@@ -757,6 +770,17 @@ shared_document_uri before after =
 
 self_test : IO ()
 self_test = do
+  let markers = "IDRIC_APPLICATION_EXECUTED command=p\nIDRIC_APPLICATION_EXECUTED command=f\n"
+      parsed = "IDRIC_REQUEST code=p success=1\n"
+      lookup = "IDRIC_REQUEST code=f success=1\n"
+      diagram = markers ++ parsed ++ lookup
+  require "Diagram lookup needs a fresh successful parse and fingering in the same process"
+    (diagram_lookup_since markers diagram &&
+     not (diagram_lookup_since diagram (diagram ++ lookup)) &&
+     not (diagram_lookup_since markers (markers ++ lookup ++ parsed)) &&
+     not (diagram_lookup_since markers (markers ++ parsed ++ "IDRIC_REQUEST code=f success=0\n")) &&
+     not (diagram_lookup_since markers (parsed ++ lookup)) &&
+     not (executed "p" "IDRIC_APPLICATION_EXECUTED command=prefix"))
   require "XML target bounds" (button_position "save"
     "<node content-desc=\"other\" bounds=\"[0,0][40,40]\"/><node content-desc=\"save\" bounds=\"[10,20][70,60]\"/>" ≟ Just (40, 40))
   require "Missing XML target fails" (button_position "save" "<node content-desc=\"save-elsewhere\"/>" ≟ Nothing)
@@ -1119,8 +1143,12 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   expanded_chords ← ui target
   require "Expanding Chord changes reveals the checked chord buttons"
     (isInfixOf "content-desc=\"chord:A\"" expanded_chords)
+  before_diagram ← remote target timing_arguments
   click target "chord:A"
   transposed_diagram ← ui target
+  after_diagram ← remote target timing_arguments
+  require "Opening the transposed diagram runs checked parsing and fingering lookup"
+    (diagram_lookup_since before_diagram after_diagram)
   require "Transposed A-flat opens the sounding A fingering"
     (isInfixOf ("A — " ++ zero_state.settings.instrument) transposed_diagram &&
      isInfixOf "Variation " transposed_diagram &&
@@ -1413,9 +1441,12 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   exercise_fixed_semitones target
   application_pid ← remote target ["pidof", package_name]
   application_log ← remote target ["logcat", "-d", "--pid", trim application_pid, "-s", "ChordReader:I"]
-  require "Actual installed process uses checked parsing, combined chart/spans and reader state"
-    (all (\operation ⇒ isInfixOf ("IDRIC_APPLICATION_EXECUTED command=" ++ operation) application_log)
-      ["p", "j", "u", "v"])
+  -- The key spelling test restarted the app. This process opens the
+  -- chord panel without selecting a diagram. It recognises the chart via c.
+  require "Restarted reader recognises the chart" (executed "c" application_log)
+  require "Restarted reader renders the chart and spans" (executed "j" application_log)
+  require "Restarted reader checks state transitions" (executed "u" application_log)
+  require "Restarted reader validates stored state" (executed "v" application_log)
   exercise_cleanup target nonce
   fingerprint ← remote target ["getprop", "ro.build.fingerprint"]
   apk_digest ← command ["sha256sum", apk]
