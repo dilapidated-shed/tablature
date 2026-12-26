@@ -241,6 +241,9 @@ local function new(platform)
   local opening
   local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local raw=platform.read("library.txt")
+  -- A new installation offers editable controls immediately. A saved
+  -- session exposes only preview actions until its worker checks the file.
+  if not raw and platform.require_core then platform.require_core() end
   local function creating()
     return not raw and work and platform.stage_library ~= nil
   end

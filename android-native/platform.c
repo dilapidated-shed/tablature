@@ -6,6 +6,7 @@
 #include "library-match.h"
 #include "native/presentation/charcoal.h"
 #include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
 #include <android/log.h>
 #include <android/looper.h>
 #include <android/native_activity.h>
@@ -46,12 +47,17 @@ typedef struct {
     ButtonGroup fixed, extra;
 } ReaderViews;
 
+typedef struct {
+    jclass idric_class;
+    jmethodID pitch_up, pitch_down, accidental_symbol, application_request;
+} ManagedCore;
+
 struct Platform {
     ANativeActivity *activity;
     jobject title_entry, body_entry, scroll_view, listener;
     ReaderViews views;
-    jclass idric_class;
-    jmethodID pitch_up, pitch_down, accidental_symbol, application_request;
+    ManagedCore core;
+    int load_failed;
     unsigned core_calls[4];
     unsigned char application_commands[256];
     int scroll_pending, requested_scroll, scroll_observed;
@@ -678,8 +684,8 @@ static void clicked(JNIEnv *env, jobject listener, jobject button) {
     report(env, "native click callback");
 }
 
-char *platform_asset(Platform *platform, const char *name, size_t *size) {
-    AAsset *asset = AAssetManager_open(platform->activity->assetManager, name, AASSET_MODE_BUFFER);
+static char *read_asset_bytes(AAssetManager *manager, const char *name, size_t *size) {
+    AAsset *asset = AAssetManager_open(manager, name, AASSET_MODE_BUFFER);
     if (!asset) return NULL;
     off_t length = AAsset_getLength(asset);
     char *result = length < 0 ? NULL : malloc((size_t)length + 1);
@@ -691,21 +697,63 @@ char *platform_asset(Platform *platform, const char *name, size_t *size) {
     AAsset_close(asset);
     return result;
 }
+char *platform_asset(Platform *platform, const char *name, size_t *size) {
+    return read_asset_bytes(platform->activity->assetManager, name, size);
+}
 static char *private_path(Platform *platform, const char *name) {
     if (!*name || strchr(name, '/') || strchr(name, '\\') || strstr(name, "..")) return NULL;
     char *result = NULL;
     if (asprintf(&result, "%s/%s", platform->activity->internalDataPath, name) < 0) return NULL;
     return result;
 }
-int platform_load_idric(Platform *platform) {
+/* Only these references and owned paths cross the load boundary. An
+ * ANativeActivity and its JNIEnv may disappear before a worker runs. */
+typedef struct {
+    jobject parent, assets;
+    char *path, *temporary, *optimized;
+} DexInputs;
+static void drop_inputs(JNIEnv *env, DexInputs *input) {
+    if (!input) return;
+    if (input->parent) (*env)->DeleteGlobalRef(env, input->parent);
+    if (input->assets) (*env)->DeleteGlobalRef(env, input->assets);
+    free(input->path); free(input->temporary); free(input->optimized);
+    free(input);
+}
+static DexInputs *capture_inputs(Platform *platform) {
+    JNIEnv *env = platform->activity->env;
+    jobject activity = platform->activity->clazz;
+    DexInputs *input = calloc(1, sizeof *input);
+    if (!input) return NULL;
+    if ((*env)->PushLocalFrame(env, 8) < 0) {
+        report(env, "prepare DEX inputs");
+        free(input); return NULL;
+    }
+    jobject parent = (*env)->CallObjectMethod(env, activity,
+        method(env, activity, "getClassLoader", "()Ljava/lang/ClassLoader;"));
+    if (parent && !(*env)->ExceptionCheck(env)) input->parent = (*env)->NewGlobalRef(env, parent);
+    if (input->parent) {
+        jobject assets = (*env)->CallObjectMethod(env, activity,
+            method(env, activity, "getAssets", "()Landroid/content/res/AssetManager;"));
+        if (assets && !(*env)->ExceptionCheck(env)) input->assets = (*env)->NewGlobalRef(env, assets);
+    }
+    report(env, "retain application loader and assets");
+    (*env)->PopLocalFrame(env, NULL);
+    input->path = private_path(platform, "idric-core.dex");
+    input->temporary = private_path(platform, "idric-core.XXXXXX");
+    input->optimized = private_path(platform, "idric-optimized");
+    if (input->parent && input->assets && input->path && input->temporary && input->optimized)
+        return input;
+    drop_inputs(env, input);
+    return NULL;
+}
+static int load_core(JNIEnv *env, DexInputs *input, ManagedCore *core) {
     uint64_t started = monotonic_millis();
+    AAssetManager *manager = AAssetManager_fromJava(env, input->assets);
+    if (!manager) { report(env, "access packaged DEX"); return 0; }
     size_t length = 0;
-    char *bytes = platform_asset(platform, "chordreader-pitch.dex", &length);
+    char *bytes = read_asset_bytes(manager, "chordreader-pitch.dex", &length);
     if (!bytes || length < 112 || memcmp(bytes, "dex\n035", 7)) { free(bytes); return 0; }
-    char *path = private_path(platform, "idric-core.dex");
-    char *temporary = private_path(platform, "idric-core.XXXXXX");
-    char *optimized = private_path(platform, "idric-optimized");
-    if (!path || !temporary || !optimized) { free(bytes); free(path); free(temporary); free(optimized); return 0; }
+    char *path = input->path, *temporary = input->temporary, *optimized = input->optimized;
     int reused = cached_idric_dex_matches(path, bytes, length);
     int passed = reused;
     if (!reused) {
@@ -726,30 +774,27 @@ int platform_load_idric(Platform *platform) {
         if (passed && rename(temporary, path)) passed = 0;
         if (!passed) unlink(temporary);
     }
-    free(temporary); free(bytes);
+    free(bytes);
     if (mkdir(optimized, 0700) && errno != EEXIST) passed = 0;
     uint64_t staged = monotonic_millis();
-    JNIEnv *env = platform->activity->env;
-    (*env)->PushLocalFrame(env, 16);
+    if ((*env)->PushLocalFrame(env, 16) < 0) { report(env, "prepare DEX loader"); return 0; }
     if (passed) {
-        jobject parent = (*env)->CallObjectMethod(env, platform->activity->clazz,
-            method(env, platform->activity->clazz, "getClassLoader", "()Ljava/lang/ClassLoader;"));
         jclass loader_type = (*env)->FindClass(env, "dalvik/system/DexClassLoader");
         jobject loader = (*env)->NewObject(env, loader_type,
             (*env)->GetMethodID(env, loader_type, "<init>",
               "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V"),
-            android_text(env, path), android_text(env, optimized), NULL, parent);
+            android_text(env, path), android_text(env, optimized), NULL, input->parent);
         jclass generated = NULL;
         if (loader && !(*env)->ExceptionCheck(env)) generated = (*env)->CallObjectMethod(env, loader,
             method(env, loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), android_text(env, "Idric.Generated"));
         if (generated && !(*env)->ExceptionCheck(env)) {
-            platform->pitch_up = (*env)->GetStaticMethodID(env, generated, "pitch_up", "(I)I");
-            platform->pitch_down = (*env)->GetStaticMethodID(env, generated, "pitch_down", "(I)I");
-            platform->accidental_symbol = (*env)->GetStaticMethodID(env, generated, "accidental_symbol", "(Ljava/lang/String;)Ljava/lang/String;");
-            platform->application_request = (*env)->GetStaticMethodID(env, generated, "application_request", "(Ljava/lang/String;)Ljava/lang/String;");
-            if (!(*env)->ExceptionCheck(env) && platform->pitch_up && platform->pitch_down &&
-                platform->accidental_symbol && platform->application_request)
-                platform->idric_class = (*env)->NewGlobalRef(env, generated);
+            core->pitch_up = (*env)->GetStaticMethodID(env, generated, "pitch_up", "(I)I");
+            core->pitch_down = (*env)->GetStaticMethodID(env, generated, "pitch_down", "(I)I");
+            core->accidental_symbol = (*env)->GetStaticMethodID(env, generated, "accidental_symbol", "(Ljava/lang/String;)Ljava/lang/String;");
+            core->application_request = (*env)->GetStaticMethodID(env, generated, "application_request", "(Ljava/lang/String;)Ljava/lang/String;");
+            if (!(*env)->ExceptionCheck(env) && core->pitch_up && core->pitch_down &&
+                core->accidental_symbol && core->application_request)
+                core->idric_class = (*env)->NewGlobalRef(env, generated);
         }
     }
     report(env, "load checked Idriç DEX operations");
@@ -758,27 +803,34 @@ int platform_load_idric(Platform *platform) {
         reused ? "hit" : "miss",
         (unsigned long long)(staged - started),
         (unsigned long long)(monotonic_millis() - staged),
-        length, platform->idric_class != NULL);
+        length, core->idric_class != NULL);
     (*env)->PopLocalFrame(env, NULL);
-    free(path); free(optimized);
-    return platform->idric_class != NULL;
+    return core->idric_class != NULL;
+}
+int platform_load_idric(Platform *platform) {
+    if (platform->core.idric_class) return 1;
+    JNIEnv *env = platform->activity->env;
+    DexInputs *input = capture_inputs(platform);
+    int ok = input && load_core(env, input, &platform->core);
+    drop_inputs(env, input);
+    return ok;
 }
 int platform_pitch_step(Platform *platform, int pitch, int direction) {
-    if (!platform->idric_class) return -1;
+    if (!platform->core.idric_class) return -1;
     JNIEnv *env = platform->activity->env;
     int index = direction > 0 ? 0 : 1;
-    int result = (*env)->CallStaticIntMethod(env, platform->idric_class,
-        direction > 0 ? platform->pitch_up : platform->pitch_down, pitch);
+    int result = (*env)->CallStaticIntMethod(env, platform->core.idric_class,
+        direction > 0 ? platform->core.pitch_up : platform->core.pitch_down, pitch);
     if ((*env)->ExceptionCheck(env)) { report(env, "execute Idriç pitch step"); return -1; }
     if (!platform->core_calls[index]++) __android_log_print(ANDROID_LOG_INFO, "ChordReader",
         "IDRIC_CORE_EXECUTED operation=%s", direction > 0 ? "pitch_up" : "pitch_down");
     return result;
 }
 char *platform_accidental_symbol(Platform *platform, const char *source) {
-    if (!platform->idric_class) return NULL;
+    if (!platform->core.idric_class) return NULL;
     JNIEnv *env = platform->activity->env;
     jstring input = android_text(env, source);
-    jstring output = (*env)->CallStaticObjectMethod(env, platform->idric_class, platform->accidental_symbol, input);
+    jstring output = (*env)->CallStaticObjectMethod(env, platform->core.idric_class, platform->core.accidental_symbol, input);
     char *result = NULL;
     if (!(*env)->ExceptionCheck(env)) result = native_text(env, output);
     report(env, "execute Idriç accidental normalisation");
@@ -820,9 +872,9 @@ static void record_application_call(Platform *platform, unsigned char command) {
         __android_log_print(ANDROID_LOG_INFO, "ChordReader", "IDRIC_APPLICATION_EXECUTED command=%c", command);
 }
 char *platform_application_request(Platform *platform, const char *source) {
-    if (!platform->idric_class) return NULL;
-    char *result = call_application(platform->activity->env, platform->idric_class,
-        platform->application_request, source);
+    if (!platform->core.idric_class) return NULL;
+    char *result = call_application(platform->activity->env, platform->core.idric_class,
+        platform->core.application_request, source);
     if (result) record_application_call(platform, (unsigned char)source[0]);
     return result;
 }
@@ -844,13 +896,19 @@ static void notify_completion(int descriptor) {
 struct CheckedRequest {
     JavaVM *vm;
     _Atomic(jclass) core;
+    _Atomic(DexInputs *) inputs;
+    ManagedCore loaded;
+    int initial;
     jmethodID method;
     char *source, *reply;
     int completion;
     atomic_int references, done;
 };
-static void release_check(CheckedRequest *check) {
+static void release_check(JNIEnv *env, CheckedRequest *check) {
     if (atomic_fetch_sub(&check->references, 1) == 1) {
+        /* Only an attached worker can have produced this reference.
+         * A cancelled Activity never has to join the worker. */
+        if (check->loaded.idric_class) (*env)->DeleteGlobalRef(env, check->loaded.idric_class);
         if (check->completion >= 0) close(check->completion);
         free(check->source);
         free(check->reply);
@@ -860,51 +918,65 @@ static void release_check(CheckedRequest *check) {
 static void *check_worker(void *data) {
     CheckedRequest *check = data;
     JNIEnv *env = NULL;
-    if ((*check->vm)->AttachCurrentThread(check->vm, &env, NULL) == JNI_OK) {
-        jclass core = atomic_exchange(&check->core, NULL);
-        if (core) {
-            check->reply = call_application(env, core, check->method, check->source);
-            (*env)->DeleteGlobalRef(env, core);
+    JavaVM *vm = check->vm;
+    int attached = (*vm)->AttachCurrentThread(vm, &env, NULL) == JNI_OK;
+    if (attached) {
+        DexInputs *inputs = atomic_exchange(&check->inputs, NULL);
+        if (inputs) {
+            /* Run the first real request here too. No round trip through
+             * a busy window thread between loading and recognition. */
+            int ok = load_core(env, inputs, &check->loaded);
+            drop_inputs(env, inputs);
+            if (ok) check->reply = call_application(env, check->loaded.idric_class,
+                check->loaded.application_request, check->source);
+        } else {
+            jclass core = atomic_exchange(&check->core, NULL);
+            if (core) {
+                check->reply = call_application(env, core, check->method, check->source);
+                (*env)->DeleteGlobalRef(env, core);
+            }
         }
-        (*check->vm)->DetachCurrentThread(check->vm);
     }
     atomic_store(&check->done, 1);
     notify_completion(check->completion);
-    release_check(check);
+    release_check(env, check);
+    if (attached) (*vm)->DetachCurrentThread(vm);
     return NULL;
 }
 void platform_discard_request(Platform *platform, CheckedRequest *check) {
     if (!check) return;
     /* Before worker attachment (or if it failed), cleanup belongs to this
      * thread. Otherwise the worker already owns the global reference. */
+    JNIEnv *env = platform->activity->env;
+    drop_inputs(env, atomic_exchange(&check->inputs, NULL));
     jclass core = atomic_exchange(&check->core, NULL);
-    if (core) {
-        JNIEnv *env = platform->activity->env;
-        (*env)->DeleteGlobalRef(env, core);
-    }
-    release_check(check);
+    if (core) (*env)->DeleteGlobalRef(env, core);
+    release_check(env, check);
 }
 CheckedRequest *platform_request_async(Platform *platform, const char *source) {
-    if (!platform->idric_class || platform->timer < 0) return NULL;
+    if (platform->load_failed || platform->timer < 0) return NULL;
     CheckedRequest *check = calloc(1, sizeof *check);
     if (!check) return NULL;
     check->source = strdup(source);
     if (!check->source) { free(check); return NULL; }
     check->vm = platform->activity->vm;
-    check->method = platform->application_request;
+    check->method = platform->core.application_request;
     JNIEnv *env = platform->activity->env;
-    jclass core = (*env)->NewGlobalRef(env, platform->idric_class);
-    if (!core) {
-        report(env, "retain checked application class");
+    check->initial = !platform->core.idric_class;
+    DexInputs *inputs = check->initial ? capture_inputs(platform) : NULL;
+    jclass core = check->initial ? NULL : (*env)->NewGlobalRef(env, platform->core.idric_class);
+    if (!core && !inputs) {
+        report(env, "retain checked application inputs");
         free(check->source); free(check); return NULL;
     }
+    atomic_init(&check->inputs, inputs);
     atomic_init(&check->core, core);
     atomic_init(&check->done, 0);
     atomic_init(&check->references, 2);
     check->completion = worker_signal(platform);
     pthread_t worker;
     if (pthread_create(&worker, NULL, check_worker, check)) {
-        release_check(check);
+        release_check(env, check);
         platform_discard_request(platform, check);
         return NULL;
     }
@@ -913,6 +985,15 @@ CheckedRequest *platform_request_async(Platform *platform, const char *source) {
 }
 const char *platform_poll_request(Platform *platform, CheckedRequest *check) {
     if (!check || !atomic_load(&check->done)) return NULL;
+    if (check->initial) {
+        if (!check->loaded.idric_class) {
+            platform->load_failed = 1;
+            return "0The checked Idriç DEX payload could not be loaded";
+        }
+        platform->core = check->loaded;
+        check->loaded.idric_class = NULL;
+        check->initial = 0;
+    }
     if (!check->reply) return "0The songbook check failed. No changes were saved.";
     record_application_call(platform, (unsigned char)check->source[0]);
     return check->reply;
@@ -1379,7 +1460,7 @@ static void destroy_activity(ANativeActivity *activity) {
     clear_reader_views(env, &platform->views);
     keep(env, &platform->title_entry, NULL); keep(env, &platform->body_entry, NULL);
     keep(env, &platform->scroll_view, NULL); keep(env, &platform->listener, NULL);
-    if (platform->idric_class) (*env)->DeleteGlobalRef(env, platform->idric_class);
+    if (platform->core.idric_class) (*env)->DeleteGlobalRef(env, platform->core.idric_class);
     Platform **link = &activities;
     while (*link && *link != platform) link = &(*link)->next;
     if (*link) *link = platform->next;
@@ -1683,6 +1764,7 @@ static void activity_result(JNIEnv *env, jobject activity, jint request, jint re
 }
 void ANativeActivity_onCreate(ANativeActivity *activity, void *saved, size_t saved_size) {
     (void)saved; (void)saved_size;
+    __android_log_print(ANDROID_LOG_INFO, "ChordReader", "ACTIVITY_CREATE");
     Platform *platform = calloc(1, sizeof *platform);
     if (!platform) return;
     platform->activity = activity; platform->timer = -1;

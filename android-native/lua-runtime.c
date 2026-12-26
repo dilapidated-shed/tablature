@@ -103,8 +103,16 @@ static int library_matches(lua_State *lua) {
     return 1;
 }
 static int read_private(lua_State *lua) {
-    char *text = platform_read(reader(lua)->platform, luaL_checkstring(lua, 1));
-    if (text) { lua_pushstring(lua, text); free(text); }
+    const char *name = luaL_checkstring(lua, 1);
+    uint64_t began = monotonic_millis();
+    char *text = platform_read(reader(lua)->platform, name);
+    if (text) {
+        lua_pushstring(lua, text);
+        free(text);
+        if (!strcmp(name, "library.txt"))
+            __android_log_print(ANDROID_LOG_INFO, "ChordReader", "LIBRARY_READ bytes=%zu elapsed_ms=%llu",
+                lua_rawlen(lua, -1), (unsigned long long)(monotonic_millis() - began));
+    }
     else if (errno == ENOENT) lua_pushnil(lua);
     else return luaL_error(lua, "Stored file could not be read; existing bytes are preserved");
     return 1;
@@ -162,6 +170,11 @@ static int accidental_symbol(lua_State *lua) {
     char *result = platform_accidental_symbol(reader(lua)->platform, luaL_checkstring(lua, 1));
     if (!result) return luaL_error(lua, "Idriç DEX accidental operation failed");
     lua_pushstring(lua, result); free(result); return 1;
+}
+static int require_core(lua_State *lua) {
+    if (!platform_load_idric(reader(lua)->platform))
+        return luaL_error(lua, "The checked Idriç DEX payload could not be loaded");
+    return 0;
 }
 static int application_request(lua_State *lua) {
     char *result = platform_application_request(reader(lua)->platform, luaL_checkstring(lua, 1));
@@ -237,10 +250,7 @@ void *reader_start(Platform *platform) {
     lua_newtable(lua);
     lua_pushlightuserdata(lua, instance); lua_pushcclosure(lua, asset_searcher, 1); lua_rawseti(lua, -2, 1);
     lua_setfield(lua, -2, "searchers"); lua_pop(lua, 1);
-    if (!platform_load_idric(platform)) {
-        lua_pushliteral(lua, "The checked Idriç DEX payload could not be loaded"); failed(instance, "Idriç startup"); return instance;
-    }
-    uint64_t dex_ready = monotonic_millis();
+    uint64_t lua_ready = monotonic_millis();
     lua_getglobal(lua, "require"); lua_pushliteral(lua, "app");
     if (lua_pcall(lua, 1, 1, 0) != LUA_OK) { failed(instance, "load application"); return instance; }
     lua_getfield(lua, -1, "new"); lua_newtable(lua);
@@ -257,6 +267,7 @@ void *reader_start(Platform *platform) {
     bind(lua, instance, "export", export_file); bind(lua, instance, "choose_file", choose_file);
     bind(lua, instance, "pitch_up", pitch_up); bind(lua, instance, "pitch_down", pitch_down);
     bind(lua, instance, "accidental_symbol", accidental_symbol);
+    bind(lua, instance, "require_core", require_core);
     bind(lua, instance, "application_request", application_request);
     bind(lua, instance, "request_async", request_async);
     bind(lua, instance, "poll_request", poll_request);
@@ -264,10 +275,10 @@ void *reader_start(Platform *platform) {
     instance->application = luaL_ref(lua, LUA_REGISTRYINDEX);
     lua_settop(lua, 0);
     __android_log_print(ANDROID_LOG_INFO, "ChordReader",
-        "APPLICATION_STARTUP total_ms=%llu after_dex_ms=%llu",
+        "APPLICATION_STARTUP total_ms=%llu after_lua_ms=%llu",
         (unsigned long long)(monotonic_millis() - startup_began),
-        (unsigned long long)(monotonic_millis() - dex_ready));
-    __android_log_print(ANDROID_LOG_INFO, "ChordReader", "APPLICATION_STARTED runtime=managed_Idric musical_contingency=none presentation=Lua");
+        (unsigned long long)(monotonic_millis() - lua_ready));
+    __android_log_print(ANDROID_LOG_INFO, "ChordReader", "APPLICATION_STARTED required_runtime=managed_Idric musical_contingency=none presentation=Lua");
     return instance;
 }
 static int application_function(Reader *instance, const char *name) {

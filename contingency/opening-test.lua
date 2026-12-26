@@ -28,6 +28,7 @@ end
 local function start(bytes,compare)
   local s={file=bytes,reads={},writes=0,views=0,position=0,requests={},sync={}}
   local platform={
+    require_core=function() assert(not bytes,"Saved preview demanded an eager core load") end,
     read=function(name)
       s.reads[name]=(s.reads[name] or 0)+1
       if name=="library.txt" then assert(not s.unreadable); return s.file end

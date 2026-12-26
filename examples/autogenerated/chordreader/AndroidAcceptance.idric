@@ -580,6 +580,15 @@ startup_thread pid on_main line = case words line of
     ((thread ≟ pid) ≟ on_main)
   _ ⇒ False
 
+||| Check the installed worker independently of the presentation clock.
+worker_load : Text → Text → Bool
+worker_load pid log =
+  log_count "DEX_LOAD " log ≟ 1 &&
+  in_order [\line ⇒ startup_thread pid True line && initial_view line,
+            \line ⇒ startup_thread pid False line && successful "DEX_LOAD cache=hit " line,
+            \line ⇒ startup_thread pid False line && successful "IDRIC_REQUEST code=c " line]
+    (lines log)
+
 ready_reader : Text → Bool
 ready_reader line = isInfixOf "VIEW_PRESENT elapsed_ms=" line &&
   elem "tree_reused=1" (words line) && elem "chart_reused=1" (words line) &&
@@ -725,7 +734,7 @@ observe_restoration target nonce pid previous_layers closed = do
     | Nothing ⇒ fail_check "Missing or ambiguous launch and first successful tap timestamps"
   let frame = first_present built sent history
       elapsed = maybe "UNKNOWN" (\stamp ⇒ show (stamp − began)) frame
-      receipt = "pid\t" ++ pid ++ "\nlaunch_monotonic_ns\t" ++ show began ++
+      receipt = "trial\t" ++ nonce ++ "\npid\t" ++ pid ++ "\nlaunch_monotonic_ns\t" ++ show began ++
         "\nlaunch_to_first_view_call_end_ns\t" ++ show (built − began) ++
         "\nlaunch_to_first_surface_present_ns\t" ++ elapsed ++
         "\nlaunch_to_first_verified_key_menu_callback_ns\t" ++ show (completed − began) ++
@@ -814,7 +823,7 @@ self_test = do
       preview = "VIEW_PRESENT elapsed_ms=1 actions=1 spans=0 tree_reused=0 chart_reused=0\n"
       view = "VIEW_PRESENT elapsed_ms=1 actions=1 spans=5 tree_reused=1 chart_reused=0\n"
       ready = "VIEW_PRESENT elapsed_ms=1 actions=9 spans=5 tree_reused=1 chart_reused=1\n"
-      startup = "APPLICATION_STARTUP total_ms=9 after_dex_ms=6\n"
+      startup = "APPLICATION_STARTUP total_ms=9 after_lua_ms=6\n"
       resumed = "EVENT_LATENCY event=resume elapsed_ms=1 success=1\n"
   let saved = "EVENT_LATENCY event=save elapsed_ms=1345 success=1\n"
       transition = "IDRIC_REQUEST code=u elapsed_ms=10 success=1\n"
@@ -855,6 +864,17 @@ self_test = do
       render = recognition ++ chart ++ view
       validated = validation ++ poll ++ ready
       good = shown ++ render ++ validated
+  let loading = "DEX_LOAD cache=hit stage_ms=1 class_ms=23 bytes=503772 success=1\n"
+      load_trace = foreground ++ preview
+      on_worker = worker_load "6013"
+  require "One successful worker load follows the main preview and precedes recognition"
+    (on_worker (load_trace ++ background ++ loading ++ recognition) &&
+     not (on_worker (load_trace ++ foreground ++ loading ++ recognition)) &&
+     not (on_worker (background ++ loading ++ load_trace ++ recognition)) &&
+     not (on_worker (load_trace ++ recognition ++ background ++ loading)) &&
+     not (on_worker (load_trace ++ background ++ loading ++ background ++ loading ++ recognition)) &&
+     not (on_worker (load_trace ++ background ++ "DEX_LOAD cache=hit success=0\n" ++ recognition)) &&
+     not (on_worker (load_trace ++ recognition)))
   let layer = activity_name ++ "#15"
       prior = "StatusBar#5\nSplash Screen " ++ activity_name ++ "#10\n"
   require "Only the unique fresh Activity buffer can supply a frame time"
@@ -1037,6 +1057,42 @@ exercise_cleanup target nonce = do
   enabled ← stored target
   require "The automatic-cleanup setting can be restored on" enabled.auto_cleanup
 
+||| Reuse the same bytes on each fresh process launch. Do not clear caches.
+measure_restore : Target → Text → Text → Text → ReaderState → Text → IO Text
+measure_restore target nonce previous_pid first_title paused before_restore = do
+  previous_layers ← surface_stats target ["--list"]
+  marked target nonce "launch" ["am", "start", "-n", activity_name]
+  restored_view ← wait_for_start target 10
+  reopened ← stored target
+  require "Process restart keeps source and interval" (reopened.transpose_semitones ≟ -1 &&
+    reopened.scroll_position ≟ paused.scroll_position &&
+    maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title reopened))
+  restored_pid ← remote target ["pidof", package_name]
+  require "Restored chart is in a fresh process"
+    (trim restored_pid /= trim previous_pid && trim restored_pid /= "" && all isDigit (unpack (trim restored_pid)))
+  let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
+        elem ("desired=" ++ show paused.scroll_position) (words entry) &&
+        elem ("actual=" ++ show paused.scroll_position) (words entry)
+  restored_log ← wait_for_log target ["logcat", "-b", "main", "-d", "-v", "threadtime",
+      "--pid", trim restored_pid, "-s", "ChordReader:I"]
+    (\log ⇒ in_order [checked_refresh, ready_reader, viewport] (lines log))
+    "The restored reader did not apply the saved position after enabling its controls" 10
+  retain ("android-startup-" ++ nonce ++ "-restored.log") restored_log
+  retain "android-restored.log" restored_log
+  putStrLn restored_log
+  require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
+    (isInfixOf "DEX_LOAD cache=hit" restored_log)
+  require "Process restart checks the song before validating the songbook on a worker"
+    (single_startup_view (trim restored_pid) restored_log)
+  require "The saved reader loads its checked code off the window thread after preview construction"
+    (worker_load (trim restored_pid) restored_log)
+  after_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
+  require "Restoring an unchanged songbook preserves its exact bytes" (after_restore ≟ before_restore)
+  require "Restart restores the actual Android viewport after layout"
+    (in_order [checked_refresh, ready_reader, viewport] (lines restored_log))
+  observe_restoration target nonce (trim restored_pid) previous_layers restored_view
+  pure (trim restored_pid)
+
 accept : Target → Text → Text → Text → Text → Text → Text → IO ()
 accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   qemu ← remote target ["getprop", "ro.kernel.qemu"]
@@ -1190,34 +1246,11 @@ accept target apk pitch_dex mutant_dex runner_dex nonce baseline_apk = do
   click target "faster"
   ignore (remote target ["am", "force-stop", package_name])
   before_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
-  previous_layers ← surface_stats target ["--list"]
-  marked target nonce "launch" ["am", "start", "-n", activity_name]
-  restored_view ← wait_for_start target 10
-  reopened ← stored target
-  require "Process restart keeps source and interval" (reopened.transpose_semitones ≟ -1 &&
-    reopened.scroll_position ≟ paused.scroll_position &&
-    maybe False (\song ⇒ song.document.source ≟ fixture_source) (find_song first_title reopened))
-  restored_pid ← remote target ["pidof", package_name]
-  require "Restored chart is in a fresh process"
-    (trim restored_pid /= trim timing_pid && trim restored_pid /= "" && all isDigit (unpack (trim restored_pid)))
-  let viewport = \entry ⇒ isInfixOf "SCROLL_POSITION_APPLIED " entry &&
-        elem ("desired=" ++ show paused.scroll_position) (words entry) &&
-        elem ("actual=" ++ show paused.scroll_position) (words entry)
-  restored_log ← wait_for_log target ["logcat", "-b", "main", "-d", "-v", "threadtime",
-      "--pid", trim restored_pid, "-s", "ChordReader:I"]
-    (\log ⇒ in_order [checked_refresh, ready_reader, viewport] (lines log))
-    "The restored reader did not apply the saved position after enabling its controls" 10
-  retain "android-restored.log" restored_log
-  putStrLn restored_log
-  require "Unchanged packaged Idriç DEX reuses the verified read-only launch cache"
-    (isInfixOf "DEX_LOAD cache=hit" restored_log)
-  require "Process restart checks the song before validating the songbook on a worker"
-    (single_startup_view (trim restored_pid) restored_log)
-  after_restore ← device target ["exec-out", "run-as", package_name, "cat", "files/library.txt"]
-  require "Restoring an unchanged songbook preserves its exact bytes" (after_restore ≟ before_restore)
-  require "Restart restores the actual Android viewport after layout"
-    (in_order [checked_refresh, ready_reader, viewport] (lines restored_log))
-  observe_restoration target nonce (trim restored_pid) previous_layers restored_view
+  first_pid ← measure_restore target nonce timing_pid first_title paused before_restore
+  ignore (remote target ["am", "force-stop", package_name])
+  next_pid ← measure_restore target (nonce ++ "-second") first_pid first_title paused before_restore
+  ignore (remote target ["am", "force-stop", package_name])
+  ignore (measure_restore target (nonce ++ "-third") next_pid first_title paused before_restore)
   ignore (remote target ["input", "keyevent", "KEYCODE_HOME"])
   sleep 1
   backgrounded ← stored target
