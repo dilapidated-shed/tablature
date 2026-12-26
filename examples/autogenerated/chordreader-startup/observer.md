@@ -73,3 +73,11 @@ Each repeated launch needs its own nonce, new PID, unchanged library,
 fresh layer inventory, checked chart, saved viewport and verified input.
 A missing first presentation remains unknown. Class loading, recognition,
 layout and rendering can overlap. Never sum their intervals.
+
+The first two diagnostic markers are `ACTIVITY_CREATE` at native entry
+and `LIBRARY_READ` after a successful read and Lua copy. On a saved
+launch the startup summary now reports `after_lua_ms` from Lua setup
+through app creation. A DEX load can finish on either side of this
+summary. The per-trial `-gfxinfo.log` captures Android frame statistics
+after the timed input, including the earlier drawing and swap work when
+available. No drawing timestamp is used as the presentation clock.

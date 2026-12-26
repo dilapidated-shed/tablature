@@ -728,12 +728,12 @@ static DexInputs *capture_inputs(Platform *platform) {
         report(env, "prepare DEX inputs");
         free(input); return NULL;
     }
-    jobject parent = (*env)->CallObjectMethod(env, activity,
-        method(env, activity, "getClassLoader", "()Ljava/lang/ClassLoader;"));
+    jmethodID get_loader = method(env, activity, "getClassLoader", "()Ljava/lang/ClassLoader;");
+    jobject parent = get_loader ? (*env)->CallObjectMethod(env, activity, get_loader) : NULL;
     if (parent && !(*env)->ExceptionCheck(env)) input->parent = (*env)->NewGlobalRef(env, parent);
     if (input->parent) {
-        jobject assets = (*env)->CallObjectMethod(env, activity,
-            method(env, activity, "getAssets", "()Landroid/content/res/AssetManager;"));
+        jmethodID get_assets = method(env, activity, "getAssets", "()Landroid/content/res/AssetManager;");
+        jobject assets = get_assets ? (*env)->CallObjectMethod(env, activity, get_assets) : NULL;
         if (assets && !(*env)->ExceptionCheck(env)) input->assets = (*env)->NewGlobalRef(env, assets);
     }
     report(env, "retain application loader and assets");
@@ -745,6 +745,38 @@ static DexInputs *capture_inputs(Platform *platform) {
         return input;
     drop_inputs(env, input);
     return NULL;
+}
+/* A failed lookup can leave a pending JNI exception. Stop immediately
+ * and let load_core report it before doing anything else on that thread. */
+static void resolve_core(JNIEnv *env, DexInputs *input, ManagedCore *core) {
+    jclass loader_type = (*env)->FindClass(env, "dalvik/system/DexClassLoader");
+    if (!loader_type) return;
+    jmethodID create = (*env)->GetMethodID(env, loader_type, "<init>",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V");
+    if (!create) return;
+    jmethodID load = (*env)->GetMethodID(env, loader_type, "loadClass",
+        "(Ljava/lang/String;)Ljava/lang/Class;");
+    if (!load) return;
+    jstring path = android_text(env, input->path);
+    if (!path) return;
+    jstring optimized = android_text(env, input->optimized);
+    if (!optimized) return;
+    jobject loader = (*env)->NewObject(env, loader_type, create, path, optimized, NULL, input->parent);
+    if (!loader || (*env)->ExceptionCheck(env)) return;
+    jstring name = android_text(env, "Idric.Generated");
+    if (!name) return;
+    jclass generated = (*env)->CallObjectMethod(env, loader, load, name);
+    if (!generated || (*env)->ExceptionCheck(env)) return;
+    core->pitch_up = (*env)->GetStaticMethodID(env, generated, "pitch_up", "(I)I");
+    if (!core->pitch_up) return;
+    core->pitch_down = (*env)->GetStaticMethodID(env, generated, "pitch_down", "(I)I");
+    if (!core->pitch_down) return;
+    core->accidental_symbol = (*env)->GetStaticMethodID(env, generated, "accidental_symbol",
+        "(Ljava/lang/String;)Ljava/lang/String;");
+    if (!core->accidental_symbol) return;
+    core->application_request = (*env)->GetStaticMethodID(env, generated, "application_request",
+        "(Ljava/lang/String;)Ljava/lang/String;");
+    if (core->application_request) core->idric_class = (*env)->NewGlobalRef(env, generated);
 }
 static int load_core(JNIEnv *env, DexInputs *input, ManagedCore *core) {
     uint64_t started = monotonic_millis();
@@ -778,25 +810,7 @@ static int load_core(JNIEnv *env, DexInputs *input, ManagedCore *core) {
     if (mkdir(optimized, 0700) && errno != EEXIST) passed = 0;
     uint64_t staged = monotonic_millis();
     if ((*env)->PushLocalFrame(env, 16) < 0) { report(env, "prepare DEX loader"); return 0; }
-    if (passed) {
-        jclass loader_type = (*env)->FindClass(env, "dalvik/system/DexClassLoader");
-        jobject loader = (*env)->NewObject(env, loader_type,
-            (*env)->GetMethodID(env, loader_type, "<init>",
-              "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/ClassLoader;)V"),
-            android_text(env, path), android_text(env, optimized), NULL, input->parent);
-        jclass generated = NULL;
-        if (loader && !(*env)->ExceptionCheck(env)) generated = (*env)->CallObjectMethod(env, loader,
-            method(env, loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), android_text(env, "Idric.Generated"));
-        if (generated && !(*env)->ExceptionCheck(env)) {
-            core->pitch_up = (*env)->GetStaticMethodID(env, generated, "pitch_up", "(I)I");
-            core->pitch_down = (*env)->GetStaticMethodID(env, generated, "pitch_down", "(I)I");
-            core->accidental_symbol = (*env)->GetStaticMethodID(env, generated, "accidental_symbol", "(Ljava/lang/String;)Ljava/lang/String;");
-            core->application_request = (*env)->GetStaticMethodID(env, generated, "application_request", "(Ljava/lang/String;)Ljava/lang/String;");
-            if (!(*env)->ExceptionCheck(env) && core->pitch_up && core->pitch_down &&
-                core->accidental_symbol && core->application_request)
-                core->idric_class = (*env)->NewGlobalRef(env, generated);
-        }
-    }
+    if (passed) resolve_core(env, input, core);
     report(env, "load checked Idriç DEX operations");
     __android_log_print(ANDROID_LOG_INFO, "ChordReader",
         "DEX_LOAD cache=%s stage_ms=%llu class_ms=%llu bytes=%zu success=%d",

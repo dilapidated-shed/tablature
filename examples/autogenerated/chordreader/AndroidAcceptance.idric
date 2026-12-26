@@ -697,11 +697,14 @@ marked target nonce name arguments =
 
 -- Missing SurfaceFlinger support is an unknown measurement. Keep the raw
 -- diagnostic and continue testing the independent interaction.
-surface_stats : Target → List Text → IO Text
-surface_stats target arguments = do
+diagnostic_dump : Target → List Text → IO Text
+diagnostic_dump target arguments = do
   (output, status) ← System.Escaped.run ["timeout", "10", target.adb, "-s", target.serial,
-    "shell", "-n", escapeCmd (["dumpsys", "SurfaceFlinger"] ++ arguments)]
+    "shell", "-n", escapeCmd ("dumpsys" :: arguments)]
   pure (if status ≟ 0 then output else "UNAVAILABLE exit=" ++ show status ++ " " ++ trim output)
+
+surface_stats : Target → List Text → IO Text
+surface_stats target arguments = diagnostic_dump target ("SurfaceFlinger" :: arguments)
 
 observe_restoration : Target → Text → Text → Text → Text → IO ()
 observe_restoration target nonce pid previous_layers closed = do
@@ -723,6 +726,10 @@ observe_restoration target nonce pid previous_layers closed = do
   retain (base ++ "-opened.xml") opened
   process_log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "--pid", pid]
   retain (base ++ "-process.log") process_log
+  -- Collect after the timed input. Traversal, draw and swap timestamps
+  -- can explain a gap but cannot substitute for first_present.
+  frames ← diagnostic_dump target ["gfxinfo", package_name, "framestats"]
+  retain (base ++ "-gfxinfo.log") frames
   log ← remote target ["logcat", "-b", "main", "-d", "-v", "threadtime", "-v", "monotonic",
     "-v", "usec", "-s", "TablatureProbe:I", "ChordReader:I"]
   retain (base ++ "-events.log") log

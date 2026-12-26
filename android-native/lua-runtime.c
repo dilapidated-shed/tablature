@@ -111,7 +111,7 @@ static int read_private(lua_State *lua) {
         free(text);
         if (!strcmp(name, "library.txt"))
             __android_log_print(ANDROID_LOG_INFO, "ChordReader", "LIBRARY_READ bytes=%zu elapsed_ms=%llu",
-                lua_rawlen(lua, -1), (unsigned long long)(monotonic_millis() - began));
+                (size_t)lua_rawlen(lua, -1), (unsigned long long)(monotonic_millis() - began));
     }
     else if (errno == ENOENT) lua_pushnil(lua);
     else return luaL_error(lua, "Stored file could not be read; existing bytes are preserved");
