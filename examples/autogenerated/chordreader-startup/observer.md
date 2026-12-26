@@ -52,3 +52,32 @@ The input probe reuses the first ready reader's accessibility bounds.
 It requires a successful main-thread Key & capo callback and then observes
 both capo controls. It closes the panel before the existing background test.
 Missing event evidence fails the input test independently of the frame result.
+
+## Preview before managed load
+
+This experiment keeps the existing platform Views and the exact checked
+requests. One saved Activity has a read-only preview, then one outstanding
+request. The first request owns an independent class loader reference,
+asset manager reference and private paths. Only polling that same completed
+request can transfer the resolved methods to the Activity. Failure leaves
+the songbook locked. Destruction drops the result without waiting on ART.
+A new installation keeps eager loading for the immediately editable UI.
+
+The effectful Android boundary supplies thread IDs, bytes and clocks.
+The Idriç observation `worker_load : Text → Text → Bool` takes the fresh
+PID and its log. It requires exactly one successful off-main DEX load
+between the source preview and recognition. Refuse duplicates, wrong
+threads, reordered loads and failed loads independently of UI success.
+`observe_restoration` keeps its device-clock and fresh-layer checks.
+Each repeated launch needs its own nonce, new PID, unchanged library,
+fresh layer inventory, checked chart, saved viewport and verified input.
+A missing first presentation remains unknown. Class loading, recognition,
+layout and rendering can overlap. Never sum their intervals.
+
+The first two diagnostic markers are `ACTIVITY_CREATE` at native entry
+and `LIBRARY_READ` after a successful read and Lua copy. On a saved
+launch the startup summary now reports `after_lua_ms` from Lua setup
+through app creation. A DEX load can finish on either side of this
+summary. The per-trial `-gfxinfo.log` captures Android frame statistics
+after the timed input, including the earlier drawing and swap work when
+available. No drawing timestamp is used as the presentation clock.
