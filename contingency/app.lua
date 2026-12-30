@@ -69,9 +69,8 @@ local function encode(state,block,join)
   parts[1],parts[#parts]=prefix,suffix
   return (join and join(parts)) or table.concat(parts)
 end
--- On restore keep ranges in the immutable snapshot. A title or menu does
--- not need a second copy of every chart. The first actual consumer detaches
--- that song, so later saves can release the original backing string.
+-- On restore keep ranges in the immutable snapshot. A preview needs
+-- the current chart while its cleanup backup can stay in the snapshot.
 local function chart_ranges(raw)
   local offset=0
   local ranges={}
@@ -84,15 +83,21 @@ local function chart_ranges(raw)
     return {"",raw,""}
   end
   function ranges.__index(song,key)
-    if key~="source" and (key~="original_source" or not song.backup_first) then return nil end
-    setmetatable(song,nil)
-    song.source=raw:sub(song.chart_first-offset,song.chart_last-offset)
-    song.chart_first,song.chart_last=nil,nil
-    if song.backup_first then
+    if key=="source" and song.chart_first then
+      song.source=raw:sub(song.chart_first-offset,song.chart_last-offset)
+    elseif key=="original_source" and song.backup_first then
       song.original_source=raw:sub(song.backup_first-offset,song.backup_last-offset)
-      song.backup_first,song.backup_last=nil,nil
-    end
-    return song[key]
+    else return nil end
+    return rawget(song,key)
+  end
+  function ranges.__newindex(song,key,value)
+    -- A read or an explicit replacement (including nil) retires just
+    -- that range. A later lookup must never resurrect the old bytes.
+    rawset(song,key,value)
+    if key=="source" then song.chart_first,song.chart_last=nil,nil
+    elseif key=="original_source" then song.backup_first,song.backup_last=nil,nil
+    else return end
+    if not rawget(song,"chart_first") and not rawget(song,"backup_first") then setmetatable(song,nil) end
   end
   return ranges
 end
@@ -241,6 +246,9 @@ local function new(platform)
   local opening
   local state={songs={},setlists={},size=20,speed=24,instrument="Guitar",auto_cleanup=true}
   local raw=platform.read("library.txt")
+  -- A new installation offers editable controls immediately. A saved
+  -- session exposes only preview actions until its worker checks the file.
+  if not raw and platform.require_core then platform.require_core() end
   local function creating()
     return not raw and work and platform.stage_library ~= nil
   end

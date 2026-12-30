@@ -54,6 +54,35 @@ assert(legacy[1].original == view.spans[1].original and
 
 package.loaded.music=music
 local application=require("app")
+do
+  -- The O record is a cleanup backup. A preview needs only the S record.
+  local old=("🪕 old\r\n"):rep(4096)
+  local stored="ChordReader/Idric/1\nP2:202:246:GuitarA1:1S1:15:First6:[Am]\r\n"..
+    "S1:25:Empty0:S1:35:Plain0:O1:1"..field(old).."O1:20:R1:112:reading_song1:01:01:0"
+  local library,_,ranges=application.decode(stored,true,true)
+  local song,empty,plain=table.unpack(library.songs)
+  assert(song.source=="[Am]\r\n" and not rawget(song,"original_source"),"Preview copied the backup")
+  assert(empty.original_source=="" and not rawget(empty,"source"),"Reading a backup copied the chart")
+  assert(plain.original_source==nil and not rawget(plain,"source"))
+  ranges.detach() -- navigation changes the origin of every remaining range
+  assert(song.original_source==old and empty.source=="" and plain.source=="")
+  assert(application.encode(library)==stored,"Detaching changed saved chart or backup bytes")
+
+  library=application.decode(stored,true,true)
+  song=library.songs[1]
+  song.source="Edited"
+  local edited=application.decode(application.encode(library),true)
+  assert(edited.songs[1].source=="Edited" and edited.songs[1].original_source==old)
+  for _,replacement in ipairs({"Replacement",false}) do
+    library=application.decode(stored,true,true)
+    song=library.songs[1]
+    assert(song.source=="[Am]\r\n")
+    song.original_source=replacement or nil
+    local saved=application.decode(application.encode(library),true)
+    assert(saved.songs[1].original_source==(replacement or nil),"Stale backup survived an edit")
+  end
+  print("PASS\tLazy chart and backup reads, offset changes, empty records and edits")
+end
 local function scenario(stored)
   local files={["library.txt"]=stored}
   local calls={c=0,j=0,v=0,write=0,present=0}

@@ -8,6 +8,10 @@ local app=require("app")
 local function launch(before_resume)
   local s={sync=0,views=0,writes=0}
   local platform={
+    require_core=function()
+      assert(s.views==0 and not s.loaded)
+      s.loaded=true
+    end,
     read=function(name)
       assert(name=="library.txt" and not s.unreadable)
       return s.file
@@ -48,6 +52,7 @@ local function launch(before_resume)
     end,
   }
   s.reader=app.new(platform)
+  assert(s.loaded,"Editable first run must have its checked core")
   if before_resume then return s end
   s.reader.event("resume","","")
   assert(s.pending and s.sync==0 and s.writes==0 and s.views==1,
