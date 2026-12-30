@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: isomorphisms/android-NDK
-          ref: 7326a733c9add000b83ed95e15e3b03e1a817a55
+          ref: 4b8106723e19083a6f3b5282d4c40181027791b1
           path: deps/android-NDK
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -254,6 +254,9 @@ jobs:
             build/exec/chordreader-pitch.runtime.tsv
             build/exec/chordreader-pitch.dex.plan
             build/exec/chordreader-pitch.records.tsv
+            build/exec/chordreader-mutant.records.tsv
+            build/exec/chordreader-runner.records.tsv
+            build/exec/native-listener.records.tsv
             build/exec/android-emulator.receipt.tsv
             build/exec/android-last-ui.xml
             build/exec/android-ui-dump.txt
