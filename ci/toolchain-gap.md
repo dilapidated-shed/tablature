@@ -5,12 +5,21 @@ ABI, foreign Lua 5.4.8 runtime and unmodified shared AI-CI host verifier.
 ARM32 links the API19 sysroot from NDK 25.2.9519653 because NDK29 no longer
 ships API19 link stubs. ARM64 targets API21 and 16 KiB load alignment.
 
-The evaluated ICK reference is the shared `ick-host/Makefile` pin
-fbe86e23d55cfec2000c08e61deea2a407fd7175. No ICK executable or current JNI/Lua
-Android qualification receipt was available in this run. This is a missing
-qualification statement, not an asserted ICK compiler defect or unsupported
-target. The user explicitly authorizes C for unavoidable Android boundaries.
-These files have the ordinary C ABI role; no Icky source is rewritten.
+The JNI, foreign Lua and shared verifier stages retain their NDK qualifications
+and the ICK revision evaluated for those stages in `ci/build-toolchain.tsv`.
+The independent DEX reader uses the signing action’s host ICK revision
+c61e448251744a2f40ad743ebef1a027bdcd2f9d. Both steps use the same compiler
+checkout, build directory and qualified executable.
+
+For a local build, use the reader revision pinned in
+[`idric-chordreader.yml`](../.github/workflows/idric-chordreader.yml). Run
+`make check` in that checkout with `ICK` set to the qualified compiler path.
+Export `ANDROID_DEX_READER` as the absolute path to its `build/read-dex` and
+`ANDROID_DEX_READER_SHA256` as the SHA-256 of that tested executable.
+`make -f Makefile.idric verify-managed-exports` checks the emitted
+`build/exec/chordreader-pitch.dex` before packaging. The same executable
+checks the custom launcher in each finished APK. Smali still assembles the
+separate emulator runner.
 
 The checked Idriç compiler is a separate language stage. Its retained bootstrap,
 typechecking and backend receipts are not counted as NDK musical execution.
