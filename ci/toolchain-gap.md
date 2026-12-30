@@ -16,10 +16,17 @@ For a local build, use the reader revision pinned in
 `make check` in that checkout with `ICK` set to the qualified compiler path.
 Export `ANDROID_DEX_READER` as the absolute path to its `build/read-dex` and
 `ANDROID_DEX_READER_SHA256` as the SHA-256 of that tested executable.
-`make -f Makefile.idric verify-managed-exports` checks the emitted
-`build/exec/chordreader-pitch.dex` before packaging. The same executable
-checks the custom launcher in each finished APK. Smali still assembles the
-separate emulator runner.
+Set `ANDROID_GREASE` and `ANDROID_NDK_REPO` as in the workflow.
+`make -f Makefile.idric verify-managed-exports` checks all four public
+static music exports. The `verify-listener` target checks the shared View
+callback contract, including the listener interface and native methods.
+Each signed APK must contain both DEX inputs byte-for-byte.
+
+Before each emulator run, `verify-art-inputs` checks the same four signatures
+in the candidate and the deliberately broken implementation. It checks the
+assembled runner's main method, call sites and failure exit call. Smali still
+assembles this independent runner. Only execution on ART can establish the
+40 assertions and rejection of the broken implementation.
 
 The checked Idriç compiler is a separate language stage. Its retained bootstrap,
 typechecking and backend receipts are not counted as NDK musical execution.
