@@ -94,9 +94,11 @@ jobs:
           persist-credentials: false
       - name: Bootstrap dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libssl-dev zlib1g-dev chezscheme curl unzip zip ripgrep ffmpeg
+      # Use the signing action's exact host ICK revision. Both invocations
+      # share its checkout and stage, including on a cold cache.
       - name: Qualify host ICK for the independent DEX reader
         id: ick
-        uses: isomorphisms/ai-ci/ick-host@32cb45b3a3a257aeb07881c75f3b846495cfb2c9
+        uses: isomorphisms/ai-ci/ick-host@903b2cb27ea572c9c6cb2ffa9f39e0fbf06ec9f8
       - name: Build the reader and check its valid and malformed DEX fixtures
         env:
           ICK: ${{ steps.ick.outputs.compiler }}

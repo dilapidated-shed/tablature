@@ -5,10 +5,11 @@ ABI, foreign Lua 5.4.8 runtime and unmodified shared AI-CI host verifier.
 ARM32 links the API19 sysroot from NDK 25.2.9519653 because NDK29 no longer
 ships API19 link stubs. ARM64 targets API21 and 16 KiB load alignment.
 
-The evaluated ICK reference is the shared `ick-host/Makefile` pin
-fbe86e23d55cfec2000c08e61deea2a407fd7175. The workflow qualifies host ICK for
-the independent DEX reader. The JNI, foreign Lua and shared verifier stages
-retain their separate NDK qualifications.
+The JNI, foreign Lua and shared verifier stages retain their NDK qualifications
+and the ICK revision evaluated for those stages in `ci/build-toolchain.tsv`.
+The independent DEX reader uses the signing action’s host ICK revision
+c61e448251744a2f40ad743ebef1a027bdcd2f9d. Both steps use the same compiler
+checkout, build directory and qualified executable.
 
 For a local build, use the reader revision pinned in
 [`idric-chordreader.yml`](../.github/workflows/idric-chordreader.yml). Run
