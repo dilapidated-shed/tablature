@@ -17,6 +17,7 @@ jobs:
       IDRIC_REPO: ${{ github.workspace }}/deps/Idric
       DEX_REPO: ${{ github.workspace }}/deps/idric-arm-thumb
       ANDROID_NDK_REPO: ${{ github.workspace }}/deps/android-NDK
+      ANDROID_DEX_READER: ${{ github.workspace }}/deps/dex-reader-ndk/build/read-dex
       MANAGED_DEX_REPO: ${{ github.workspace }}/deps/managed-dex
       CHARCOAL_REPO: ${{ github.workspace }}/deps/charcoal
       AICI_REPO: ${{ github.workspace }}/deps/ai-ci
@@ -49,8 +50,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: isomorphisms/android-NDK
-          ref: 6e1c9619a96f28494ad891a32a06edfb72f3e25b
+          ref: 7326a733c9add000b83ed95e15e3b03e1a817a55
           path: deps/android-NDK
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: isomorphisms/dex-reader-ndk
+          ref: 25f4da3ef9f9cdde78065e72c5659bf344dea8ee
+          path: deps/dex-reader-ndk
           persist-credentials: false
       # Keep the packaging and callback toolchains pinned independently.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -86,7 +93,16 @@ jobs:
           path: deps/ai-ci
           persist-credentials: false
       - name: Bootstrap dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libgmp-dev chezscheme curl unzip zip ripgrep ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential libgmp-dev libssl-dev zlib1g-dev chezscheme curl unzip zip ripgrep ffmpeg
+      - name: Qualify host ICK for the independent DEX reader
+        id: ick
+        uses: isomorphisms/ai-ci/ick-host@32cb45b3a3a257aeb07881c75f3b846495cfb2c9
+      - name: Build the reader and check its valid and malformed DEX fixtures
+        env:
+          ICK: ${{ steps.ick.outputs.compiler }}
+        run: make -C deps/dex-reader-ndk check
+      - name: Bind the same reader to managed exports and packaged callbacks
+        run: sha256sum "$ANDROID_DEX_READER" | awk '{print "ANDROID_DEX_READER_SHA256=" $1}' >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: isomorphisms/catfood
@@ -235,7 +251,7 @@ jobs:
             build/managed-mutant-source/Music.idric
             build/exec/chordreader-pitch.runtime.tsv
             build/exec/chordreader-pitch.dex.plan
-            build/exec/managed-decoded/**
+            build/exec/chordreader-pitch.records.tsv
             build/exec/android-emulator.receipt.tsv
             build/exec/android-last-ui.xml
             build/exec/android-ui-dump.txt
